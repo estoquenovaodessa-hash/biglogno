@@ -163,6 +163,7 @@ export interface ZonaSeguraRecord {
   grupo?: string;
   /** Último relatório do robô de ajuste de estoque aplicado a este item. */
   ajusteEstoqueRobo?: {
+    registradoNaZonaEm?: string;
     data: string;
     saldoAnterior: number;
     saldoSolicitado: number;
