@@ -8,18 +8,32 @@ export const employeePermissionsSchema = z.object({
   entregas: z.boolean(),
   contagem: z.boolean(),
   conferencia: z.boolean(),
+  autcomApp: z.boolean().default(false),
+  autcomSaldo: z.boolean().default(false),
+  autcomAjuste: z.boolean().default(false),
+  autcomEndereco: z.boolean().default(false),
+  autcomTransferencia: z.boolean().default(false),
+  autcomHistorico: z.boolean().default(false),
+
 });
 export type EmployeePermissions = z.infer<typeof employeePermissionsSchema>;
 export type EmployeePermission = keyof EmployeePermissions;
 
 export const EMPTY_EMPLOYEE_PERMISSIONS: EmployeePermissions = {
   expedicao: false, entregas: false, contagem: false, conferencia: false,
+  autcomApp: false,
+  autcomSaldo: false,
+  autcomAjuste: false,
+  autcomEndereco: false,
+  autcomTransferencia: false,
+  autcomHistorico: false,
+
 };
 
 // Funcionários sem direitos explicitamente atribuídos permanecem em modo consulta.
 // O emblema, o nome e o perfil de login não concedem permissões operacionais.
 export function effectiveEmployeePermissions(employee: Employee): EmployeePermissions {
-  return employee.permissions ?? { ...EMPTY_EMPLOYEE_PERMISSIONS };
+  return { ...EMPTY_EMPLOYEE_PERMISSIONS, ...employee.permissions };
 }
 
 export const employeeSchema = z.object({

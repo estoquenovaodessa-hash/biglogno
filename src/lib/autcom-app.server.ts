@@ -1,0 +1,105 @@
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { employeeListSchema, effectiveEmployeePermissions } from "./employees";
+import { autenticarBot } from "./consulta-zona-segura.server";
+import { supabaseAdmin } from "@/integrations/supabase/client.server";
+
+const db: SupabaseClient = supabaseAdmin;
+const pedidos = () => db.from("autcom_app_pedidos");
+const credenciais = () => db.from("autcom_app_credenciais");
+const hash = (v:string) => createHash("sha256").update(v).digest("hex");
+const resposta = (v:unknown,status=200) => Response.json(v,{status,headers:{"cache-control":"no-store"}});
+async function funcionario(id:string) {
+  const {data,error} = await db.from("app_state").select("value").eq("key","employees").maybeSingle();
+  if(error) throw error;
+  return employeeListSchema.parse(data?.value??[]).find(e=>e.id===id && e.active);
+}
+export async function emitirAcesso(id:string) {
+  const e=await funcionario(id);
+  if(!e || !effectiveEmployeePermissions(e).autcomApp) throw new Error("Habilite o acesso AUTCOM-BOT do funcionário.");
+  const segredo=randomBytes(24).toString("base64url");
+  const {error}=await credenciais().upsert({employee_id:id,segredo_hash:hash(segredo)});
+  if(error) throw new Error("Não foi possível gerar a senha.");
+  return id+"."+segredo;
+}
+export async function listarHistorico() {
+  const {data,error}=await pedidos().select("funcionario,comando,status,criado_em").order("criado_em",{ascending:false}).limit(200);
+  if(error) throw new Error("Histórico indisponível.");
+  return data as Array<{funcionario:string;comando:string;status:string;criado_em:string}>;
+}
+const uuid=z.string().uuid();
+const cmd=z.object({acao:z.literal("enviar"),id:uuid,rotina:z.enum(["consulta_saldo","a"]),codigo:z.string().regex(/^\d{1,12}$/),quantidade:z.string().regex(/^\d{1,6}(?:[.,]\d{1,3})?$/).optional()});
+const fim=z.object({acao:z.literal("resultado"),agente:uuid,id:uuid,status:z.enum(["EXECUTANDO","CONCLUIDA","SEM_ALTERACAO","FALHA","INCERTO","CANCELADO","CONFERIDO_MANUALMENTE"]),resultado:z.unknown().optional(),detalhe:z.string().max(600).optional()});
+export async function responderApp(request:Request) {
+  try {
+    if(Number(request.headers.get("content-length"))>12000) return resposta({erro:"Pedido grande"},413);
+    const texto=await request.text();
+    if(texto.length>12000) return resposta({erro:"Pedido grande"},413);
+    const body=JSON.parse(texto);
+    if(body?.acao==="buscar" || body?.acao==="resultado" || body?.acao==="validar") {
+      const erro=autenticarBot(request,process.env.AUTCOM_CONTAGENS_TOKEN);
+      if(erro) return erro;
+      if(body.acao==="buscar"){
+        const agente=uuid.parse(body.agente);
+        const {data,error}=await db.rpc("autcom_app_claim",{p_agente:agente});
+        if(error) throw error;
+        return resposta({pedido:data});
+      }
+      if(body.acao==="validar"){
+        const agente=uuid.parse(body.agente), id=uuid.parse(body.id);
+        const {data:p,error}=await pedidos().select("employee_id,rotina,status,criado_em").eq("id",id).eq("agente",agente).maybeSingle();
+        if(error) throw error;
+        if(!p || !["ENVIADO","EXECUTANDO"].includes(p.status) || Date.now()-Date.parse(p.criado_em)>300000)
+          return resposta({erro:"Pedido expirado ou indisponível"},403);
+        const e=await funcionario(p.employee_id);
+        const d=e && effectiveEmployeePermissions(e);
+        if(!d || !d.autcomApp || !(p.rotina==="a"?d.autcomAjuste:d.autcomSaldo)) return resposta({erro:"Direito revogado"},403);
+        return resposta({ok:true});
+      }
+      const p=fim.parse(body);
+      const anteriores=p.status==="CONFERIDO_MANUALMENTE"?["INCERTO","ENVIADO","EXECUTANDO"]:["ENVIADO","EXECUTANDO"];
+      const {error}=await pedidos().update({status:p.status,resultado:p.resultado??null,detalhe:p.detalhe??"",atualizado_em:new Date().toISOString()})
+        .eq("id",p.id).eq("agente",p.agente).in("status",anteriores);
+      if(error) throw error;
+      const {data,error:leitura}=await pedidos().select("status").eq("id",p.id).eq("agente",p.agente).maybeSingle();
+      if(leitura) throw leitura;
+      return resposta({ok:data?.status===p.status});
+    }
+    const auth=/^Bearer ([a-f0-9-]{36})\.([A-Za-z0-9_-]{32})$/.exec(request.headers.get("authorization")??"");
+    if(!auth || !uuid.safeParse(auth[1]).success) return resposta({erro:"Acesso inválido"},401);
+    const {data:cred,error}=await credenciais().select("segredo_hash").eq("employee_id",auth[1]).maybeSingle();
+    if(error) throw error;
+    if(!cred || !timingSafeEqual(Buffer.from(cred.segredo_hash),Buffer.from(hash(auth[2])))) return resposta({erro:"Acesso inválido"},401);
+    const e=await funcionario(auth[1]);
+    if(!e || !effectiveEmployeePermissions(e).autcomApp) return resposta({erro:"Acesso desabilitado"},403);
+    const direitos=effectiveEmployeePermissions(e);
+    if(body.acao==="entrar") return resposta({nome:e.name,direitos});
+    if(["enviar","historico","pedido"].includes(body.acao)){
+      const {error}=await pedidos().update({status:"CANCELADO",detalhe:"Prazo de execução expirado",atualizado_em:new Date().toISOString()})
+        .eq("employee_id",e.id).eq("status","NA_FILA").lt("criado_em",new Date(Date.now()-300000).toISOString());
+      if(error) throw error;
+    }
+    if(body.acao==="enviar"){
+      const p=cmd.parse(body);
+      if(!(p.rotina==="a"?direitos.autcomAjuste:direitos.autcomSaldo)) return resposta({erro:"Sem permissão"},403);
+      if(p.rotina==="a" && (p.quantidade===undefined || Number(p.quantidade.replace(",","."))>100000)) return resposta({erro:"Quantidade inválida"},422);
+      const comando=p.rotina==="a"?p.codigo+" a"+p.quantidade:p.codigo+" - 1";
+      const {error}=await pedidos().upsert({id:p.id,employee_id:e.id,funcionario:e.name,rotina:p.rotina,comando,codigo:p.codigo},{onConflict:"id",ignoreDuplicates:true});
+      if(error?.code==="23505") return resposta({erro:"Há uma solicitação em andamento. Aguarde a conclusão."},409);
+      if(error) throw error;
+      const {data,error:leitura}=await pedidos().select("id,status,comando").eq("id",p.id).eq("employee_id",e.id).maybeSingle();
+      if(leitura || !data || data.comando!==comando) return resposta({erro:"Pedido conflitante"},409);
+      return resposta(data);
+    }
+    if(body.acao==="historico" || body.acao==="pedido"){
+      if(body.acao==="historico" && !direitos.autcomHistorico) return resposta({erro:"Sem permissão"},403);
+      let q=pedidos().select("id,comando,status,criado_em,resultado,detalhe").eq("employee_id",e.id);
+      if(body.acao==="pedido") q=q.eq("id",uuid.parse(body.id));
+      const {data,error}=await q.order("criado_em",{ascending:false}).limit(body.acao==="pedido"?1:50);
+      if(error) throw error;
+      return resposta({pedidos:data});
+    }
+    return resposta({erro:"Operação inválida"},400);
+  } catch(e) { return resposta({erro:e instanceof z.ZodError || e instanceof SyntaxError?"Dados inválidos":"Serviço indisponível"},e instanceof z.ZodError || e instanceof SyntaxError?422:503); }
+}

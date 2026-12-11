@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#102e57">
+<meta name="referrer" content="no-referrer"><title>BigLogNo Operacional</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="/icons/icon-192.png"><link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script></head>
+<body><header><img src="/icons/icon-192.png" alt="" width="44" height="44"><div><strong>BigLogNo</strong><small>Operações · Nova Odessa</small></div><button id="sair" hidden>Sair</button></header>
+<main>
+<section id="login" class="panel"><p class="eyebrow">ACESSO INDIVIDUAL</p><h1>Entre para operar</h1><p>Use a senha individual gerada pelo gestor no cadastro de funcionários.</p>
+<form id="loginForm"><label for="senha">Senha do aplicativo</label><input id="senha" type="password" autocomplete="current-password" required placeholder="Cole a senha recebida"><button class="primary">Entrar</button></form></section>
+<section id="operacoes" hidden><p class="eyebrow">EMPRESA 002</p><h1 id="nome">Olá!</h1>
+<div class="actions"><button id="consulta" class="tile" hidden><span>🔎</span><b>Consultar saldo</b><small>Saldo e última contagem</small></button><button id="ajuste" class="tile" hidden><span>📋</span><b>Ajustar estoque</b><small>Registrar contagem física</small></button></div>
+<p class="eyebrow">Em desenvolvimento: alteração de endereço e transferência.</p>
+<div class="panel" id="formPanel" hidden><h2 id="rotulo"></h2><form id="pedidoForm"><label for="codigo">Código do produto</label><input id="codigo" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required placeholder="46719"><div id="qtdBox" hidden><label for="qtd">Quantidade física contada</label><input id="qtd" inputmode="decimal" pattern="[0-9]{1,6}([.,][0-9]{1,3})?" placeholder="0"></div><button class="primary" id="enviar">Enviar ao Autcom</button></form></div>
+<div class="panel" id="atual" hidden><h2>Solicitação atual</h2><div id="resultado"></div></div>
+<div class="panel" id="historicoPanel" hidden><div class="between"><h2>Meu histórico</h2><button id="recarregar">Atualizar</button></div><div id="historico"></div></div>
+</section><p id="erro" role="alert"></p></main><footer>BIGLOGNO · BIGNOTTO FERRAMENTAS</footer></body></html>

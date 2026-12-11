@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { employeeSchema, effectiveEmployeePermissions, EMPTY_EMPLOYEE_PERMISSIONS, type Employee, type EmployeeBadge, type EmployeePermissions, type EmployeePermission } from "@/lib/employees";
 import { BADGE_COLORS_FORM, operatorBadge } from "@/lib/operator-profile-badges";
 import { deleteEmployee, listEmployees, saveEmployees } from "@/lib/employees.functions";
+import { gerarAcessoAutcom, historicoAutcomGestor } from "@/lib/autcom-app.functions";
 import { EmployeeAvatar } from "./EmployeeGate";
 
 async function reducePhoto(file: File): Promise<string> {
@@ -43,12 +44,27 @@ const permissionLabels: { key: EmployeePermission; label: string; description: s
   { key: "entregas", label: "Entregas", description: "Iniciar, movimentar, assinar e organizar entregas" },
   { key: "contagem", label: "Contagem", description: "Criar, finalizar e operar ciclos e contagens" },
   { key: "conferencia", label: "Conferência", description: "Registrar conferências e operar retiradas" },
+  { key: "autcomApp", label: "AUTCOM-BOT · Acessar aplicativo", description: "Permite usar o aplicativo operacional" },
+  { key: "autcomSaldo", label: "AUTCOM-BOT · Consultar saldo", description: "Consulta no ERP da empresa 002" },
+  { key: "autcomAjuste", label: "AUTCOM-BOT · Ajustar estoque", description: "Registra a contagem física no ERP" },
+  { key: "autcomHistorico", label: "AUTCOM-BOT · Histórico", description: "Consultar as próprias operações" },
 ];
 
 export function CadastroFuncionarios() {
   const queryClient = useQueryClient();
   const read = useServerFn(listEmployees), write = useServerFn(saveEmployees), remove = useServerFn(deleteEmployee);
   const query = useQuery({ queryKey: ["employees-available", "gestor"], queryFn: () => read(), staleTime: 15000 });
+  const gerarCodigo = useServerFn(gerarAcessoAutcom);
+  const lerHistorico = useServerFn(historicoAutcomGestor);
+  const [codigoApp, setCodigoApp] = useState("");
+  const [historicoApp, setHistoricoApp] = useState<Array<{ funcionario: string; comando: string; status: string; criado_em: string }> | null>(null);
+  async function credencial(employee: Employee) {
+    if (!window.confirm("Gerar nova senha individual para " + employee.name + "? A senha anterior deixará de funcionar.")) return;
+    setBusy(true); setError(""); setCodigoApp("");
+    try { setCodigoApp((await gerarCodigo({ data: { id: employee.id } })).codigo); }
+    catch (e) { setError(e instanceof Error ? e.message : "Falha ao gerar acesso."); }
+    finally { setBusy(false); }
+  }
   const [editing, setEditing] = useState<Employee | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(empty);
@@ -124,12 +140,25 @@ export function CadastroFuncionarios() {
         <h2 className="text-xl font-extrabold">Cadastro de Funcionários</h2>
         <p className="text-sm text-muted-foreground">Cadastre e organize os perfis utilizados pelo operador nas três áreas.</p>
       </div></div>
+      <Button variant="outline" onClick={async () => {
+        try { setHistoricoApp(await lerHistorico()); } catch (e) { setError(String(e)); }
+      }}>Histórico AUTCOM-BOT</Button>
       <Button onClick={() => edit()}><Plus className="h-4 w-4" /> Novo funcionário</Button>
     </header>
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
       <div className="relative w-full sm:max-w-sm"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Pesquisar nome, função ou cargo" className="pl-9" /></div>
       <span className="text-sm text-muted-foreground">{query.data?.filter(e => e.active).length ?? 0} ativos · {query.data?.length ?? 0} cadastrados</span>
     </div>
+    {codigoApp && <div className="rounded-lg border bg-card p-4 space-y-2">
+      <p className="font-bold">Senha individual do aplicativo (entregue somente ao funcionário)</p>
+      <Input readOnly value={codigoApp} onFocus={e => e.target.select()} />
+      <Button onClick={() => setCodigoApp("")}>Fechar</Button>
+    </div>}
+    {historicoApp && <div className="rounded-lg border bg-card p-4 space-y-2">
+      <div className="flex justify-between"><h3 className="font-bold">Histórico de operações AUTCOM-BOT</h3><Button variant="outline" onClick={() => setHistoricoApp(null)}>Fechar</Button></div>
+      {!historicoApp.length && <p>Nenhuma operação registrada.</p>}
+      {historicoApp.map((r, i) => <div key={i} className="border-b py-2 text-sm">{r.funcionario} · {r.comando} · {r.status} · {new Date(r.criado_em).toLocaleString("pt-BR")}</div>)}
+    </div>}
     {message && <p role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm text-success">{message}</p>}
     {error && !open && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
     {query.isError && <div role="alert" className="rounded-lg border border-destructive/30 p-4">Não foi possível consultar funcionários. <Button variant="outline" onClick={() => { void query.refetch(); }}>Tentar novamente</Button></div>}
@@ -149,7 +178,7 @@ export function CadastroFuncionarios() {
         </div></div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <span className={employee.active ? "text-sm font-semibold text-success" : "text-sm text-muted-foreground"}>{employee.active ? "Ativo" : "Inativo"}</span>
-          <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => edit(employee)}><Pencil className="h-4 w-4" /> Editar</Button>
+          <div className="flex flex-wrap gap-2">{employee.active && effectiveEmployeePermissions(employee).autcomApp && <Button size="sm" variant="outline" disabled={busy} onClick={() => void credencial(employee)}>Gerar senha app</Button>}<Button size="sm" variant="outline" onClick={() => edit(employee)}><Pencil className="h-4 w-4" /> Editar</Button>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => { void toggleActive(employee); }}>{employee.active ? "Desativar" : "Reativar"}</Button><Button size="sm" variant="outline" className="text-destructive hover:text-destructive" disabled={busy} onClick={() => { void destroy(employee); }}><Trash2 className="h-4 w-4" /> Excluir</Button>
           </div>
         </div>
@@ -211,6 +240,7 @@ export function CadastroFuncionarios() {
                 </span>
               </label>
             ))}
+            <p className="text-xs text-muted-foreground">Alteração de endereço e transferência AUTCOM-BOT serão liberadas após validação das respectivas rotinas no ERP.</p>
             <p className="text-xs text-muted-foreground">Sem um direito, o funcionário abre o grid para consulta, mas não pode executar suas ações.</p>
           </fieldset>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

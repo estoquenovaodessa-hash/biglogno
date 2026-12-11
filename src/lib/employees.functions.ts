@@ -123,6 +123,13 @@ export async function requireOperatorPermission(permission: EmployeePermission):
       entregas: "operar os botões de Entregas",
       contagem: "operar os botões de Contagem",
       conferencia: "operar os botões de Conferência",
+      autcomApp: "operar o AUTCOM-BOT",
+      autcomSaldo: "operar o AUTCOM-BOT",
+      autcomAjuste: "operar o AUTCOM-BOT",
+      autcomEndereco: "operar o AUTCOM-BOT",
+      autcomTransferencia: "operar o AUTCOM-BOT",
+      autcomHistorico: "operar o AUTCOM-BOT",
+
     };
     throw new Error(`O seu perfil não tem permissão para ${areas[permission]}.`);
   }
@@ -133,7 +140,14 @@ export const currentOperatorPermissions = createServerFn({ method: "GET" }).hand
   const { requireAccess } = await import("./access.server");
   const role = await requireAccess();
   if (role !== "operador") {
-    return { expedicao: true, entregas: true, contagem: true, conferencia: true };
+    return { expedicao: true, entregas: true, contagem: true, conferencia: true,
+      autcomApp: false,
+      autcomSaldo: false,
+      autcomAjuste: false,
+      autcomEndereco: false,
+      autcomTransferencia: false,
+      autcomHistorico: false,
+    };
   }
   const employee = await requireSelectedOperator();
   return effectiveEmployeePermissions(employee);
