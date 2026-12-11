@@ -47,7 +47,7 @@ export const readProtectedState = createServerFn({ method: "GET" }).handler(asyn
 });
 
 export const writeProtectedState = createServerFn({ method: "POST" })
-  .inputValidator(z.object({ key: z.string(), value: z.unknown() }))
+  .inputValidator(z.object({ key: z.string(), value: z.unknown(), versao: z.string().nullable().optional() }))
   .handler(async ({ data }) => {
     const { requireAccess } = await import("./access.server");
     const role = await requireAccess();
@@ -70,6 +70,17 @@ export const writeProtectedState = createServerFn({ method: "POST" })
       }
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    if (data.key === "zona-segura" || data.key === "conferencia") {
+      // Um painel aberto antes do envio do robô pode conter a versão anterior.
+      if (data.versao === undefined) throw new Error("Atualize o painel antes de salvar.");
+      const row = { key: data.key, value: data.value as never, updated_at: new Date().toISOString() };
+      const tabela = supabaseAdmin.from("app_state");
+      const gravacao = data.versao === null ? tabela.insert(row) :
+        tabela.update(row).eq("key", data.key).eq("updated_at", data.versao);
+      const { data: salvo, error } = await gravacao.select("updated_at").maybeSingle();
+      if (error || !salvo) throw new Error("Os dados mudaram. Recarregue e repita a alteração.");
+      return { ok: true, versao: salvo.updated_at };
+    }
     const { error } = await supabaseAdmin.from("app_state").upsert({ key: data.key, value: data.value as never, updated_at: new Date().toISOString() }, { onConflict: "key" });
     if (error) throw new Error("Não foi possível salvar os dados.");
     return { ok: true };

@@ -65,9 +65,11 @@ async function changes(): Promise<Array<[string, unknown]>> {
 
   // Lê um arquivo de cada vez; evita estourar simultaneamente os Workers.
   for (const row of current) {
+    if (writingKeys.has(row.key as CloudKey)) continue;
     const old = cache.get(row.key);
     if (old && old.version === row.updated_at) continue;
     const value = await loadValue(row.key);
+    if (writingKeys.has(row.key as CloudKey) || cache.get(row.key) !== old) continue;
     cache.set(row.key, { version: row.updated_at, value });
     changed.push([row.key, value]);
   }
@@ -110,9 +112,16 @@ async function flushCloudWrite(key: CloudKey): Promise<void> {
       const value = pendingWrites.get(key);
       pendingWrites.delete(key);
       try {
-        await writeProtectedState({ data: { key, value } });
+        const protegido = key === "zona-segura" || key === "conferencia";
+        const resposta = await writeProtectedState({ data: { key, value,
+          versao: protegido ? cache.get(key)?.version ?? null : undefined } });
+        if ("versao" in resposta && typeof resposta.versao === "string")
+          cache.set(key, { version: resposta.versao, value: decodeCloudValue(value) });
       } catch {
-        toast.error("Não foi possível salvar. Verifique seu acesso e tente novamente.");
+        if (key === "zona-segura" || key === "conferencia") {
+          pendingWrites.delete(key);
+          toast.error("Não foi possível salvar a contagem. Atualize o painel e repita a alteração.");
+        } else toast.error("Não foi possível salvar. Verifique seu acesso e tente novamente.");
       }
     }
   } finally {

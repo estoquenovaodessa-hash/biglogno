@@ -64,7 +64,7 @@ function resposta(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
 }
 
-export async function responderConsulta(request: Request, token: string | undefined, ler: LerEstado) {
+export function autenticarBot(request: Request, token: string | undefined) {
   if (!token || !/^[a-f0-9]{64}$/i.test(token))
     return resposta({ erro: "Integração indisponível" }, 503);
   const recebido = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get("authorization") ?? "")?.[1];
@@ -73,6 +73,12 @@ export async function responderConsulta(request: Request, token: string | undefi
   for (let i = 0; i < token.length; i++) diferenca |= token.charCodeAt(i) ^ recebido.charCodeAt(i);
   if (diferenca) return resposta({ erro: "Não autorizado" }, 401);
 
+  return null;
+}
+
+export async function responderConsulta(request: Request, token: string | undefined, ler: LerEstado) {
+  const erro = autenticarBot(request, token);
+  if (erro) return erro;
   if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json"))
     return resposta({ erro: "Formato inválido" }, 415);
   if (Number(request.headers.get("content-length")) > 2048)

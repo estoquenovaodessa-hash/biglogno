@@ -169,6 +169,7 @@ export function aplicarAjusteEstoqueJson(
   baseEnderecos: EnderecoBase,
   itens: DadosItem[],
   agora: { iso: string; hora: string },
+  evento?: { id: string; instante: string },
 ): AjusteRoboResultado {
   const map = new Map(zonaAnterior.map(z => [z.codigo, z]));
   const conferencia = { ...conferenciaAnterior };
@@ -183,8 +184,13 @@ export function aplicarAjusteEstoqueJson(
       row.saldoSolicitado, row.saldoAtual, row.status, row.ajusteRealizado]);
     // Mesmo conteúdo já importado: não somar uma nova correção.
     // Não sobrepor uma correção com data posterior ao relatório do robô.
-    if (existing?.ajusteEstoqueRobo?.assinatura === assinatura ||
-        (existing?.dataCorrecao && existing.dataCorrecao > relatorio.data)) {
+    const robo = existing?.ajusteEstoqueRobo as (ZonaSeguraRecord["ajusteEstoqueRobo"] & {
+      eventoId?: string; eventoEm?: string;
+    }) | undefined;
+    const dataAnterior = existing?.dataCorrecao?.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1");
+    const mesmaLinha = robo?.assinatura === assinatura && (!evento || !robo?.eventoId || robo.eventoId === evento.id);
+    if (mesmaLinha || (dataAnterior && dataAnterior > relatorio.data) ||
+        (evento && robo?.eventoEm && robo.eventoEm > evento.instante)) {
       ignorados++;
       continue;
     }
@@ -201,6 +207,7 @@ export function aplicarAjusteEstoqueJson(
     const parsedAddress = parseAddress(endereco);
     const ajusteEstoqueRobo = {
       registradoNaZonaEm: agora.iso,
+      ...(evento && { eventoId: evento.id, eventoEm: evento.instante }),
       data: relatorio.data,
       saldoAnterior: row.saldoAnterior,
       saldoSolicitado: row.saldoSolicitado,
