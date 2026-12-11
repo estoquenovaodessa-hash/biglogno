@@ -123,10 +123,10 @@ function limparForm() {
   el("qtd").value = "";
 }
 function atualizarBotoes() {
-  const ocupado = Boolean(pedido || enviando || carregandoUltimo || pendente);
+  const ocupado = Boolean(enviando || carregandoUltimo || pendente);
   el("consulta").disabled = ocupado;
   el("ajuste").disabled = ocupado;
-  el("enviar").disabled = Boolean(pedido || enviando || carregandoUltimo);
+  el("enviar").disabled = Boolean(enviando || carregandoUltimo);
   el("fecharForm").disabled = Boolean(pendente || enviando);
   el("codigo").disabled = Boolean(pendente || enviando);
   el("qtd").disabled = Boolean(pendente || enviando);
@@ -174,7 +174,7 @@ async function acompanhar() {
     const p = r.pedidos[0];
     if (!p) return;
     atualizarAcompanhamento(p);
-    if (!pedido && aba === "registros") await historico();
+    if (aba === "registros") await historico();
   } finally { acompanhando = false; }
 }
 async function carregarUltimo() {
@@ -225,7 +225,7 @@ el("loginForm").onsubmit = async e => {
   await entrar(el("senha").value.trim());
 };
 function escolher(r) {
-  if (pedido || pendente || enviando || confirmando || carregandoUltimo) return;
+  if (pendente || enviando || confirmando || carregandoUltimo) return;
   if (rotina !== r || el("formPanel").hidden) limparForm();
   rotina = r;
   el("formPanel").hidden = false;
@@ -242,7 +242,7 @@ el("fecharForm").onclick = () => { if (!pendente && !enviando) limparForm(); };
 
 el("pedidoForm").onsubmit = async e => {
   e.preventDefault();
-  if (pedido || enviando || confirmando || carregandoUltimo) return;
+  if (enviando || confirmando || carregandoUltimo) return;
   aviso();
   if (!pendente) {
     const codigo = el("codigo").value;
@@ -264,7 +264,8 @@ el("pedidoForm").onsubmit = async e => {
     limparForm();
     // Substitui a solicitação anterior somente após o servidor aceitar a nova.
     atualizarAcompanhamento(recebido);
-    if (pedido) await acompanhar();
+    // Não bloqueia o próximo envio enquanto o ERP processa a fila.
+    if (pedido) void acompanhar().catch(aviso);
   } catch (e) {
     aviso(e);
     if (pendente) el("enviar").textContent = "Tentar enviar o mesmo pedido";
@@ -280,7 +281,7 @@ el("atualizarUltimo").onclick = () => carregarUltimo().catch(aviso);
 el("recarregar").onclick = () => historico().catch(aviso);
 el("sair").onclick = async () => {
   if (confirmando || enviando) return;
-  if ((pedido || pendente) && !await confirmarNaTela("Sair do aplicativo", "Há uma solicitação sem confirmação final. Sair não cancela a operação.", "Sair")) return;
+  if ((pedido || pendente) && !await confirmarNaTela("Sair do aplicativo", "Há solicitação sem confirmação final. Sair não cancela a operação.", "Sair")) return;
   try {
     await api({ acao: "sair" });
     location.reload();

@@ -45,7 +45,12 @@ export async function responderApp(request:Request) {
       if(erro) return erro;
       if(body.acao==="buscar"){
         const agente=uuid.parse(body.agente);
-        const {data,error}=await db.rpc("autcom_app_claim",{p_agente:agente});
+        // Bots antigos continuam usando a reserva unitária. O novo confirma
+        // quais IDs já estão persistidos na fila local antes de reservar outro.
+        const recebidos=z.array(uuid).max(30).optional().parse(body.recebidos);
+        const {data,error}=recebidos===undefined
+          ? await db.rpc("autcom_app_claim",{p_agente:agente})
+          : await db.rpc("autcom_app_claim_fila",{p_agente:agente,p_recebidos:recebidos});
         if(error) throw error;
         return resposta({pedido:data});
       }
@@ -104,7 +109,7 @@ export async function responderApp(request:Request) {
       if(p.rotina==="a" && (p.quantidade===undefined || Number(p.quantidade.replace(",","."))>100000)) return resposta({erro:"Quantidade inválida"},422);
       const comando=p.rotina==="a"?p.codigo+" a"+p.quantidade:p.codigo+" - 1";
       const {error}=await pedidos().upsert({id:p.id,employee_id:e.id,funcionario:e.name,rotina:p.rotina,comando,codigo:p.codigo},{onConflict:"id",ignoreDuplicates:true});
-      if(error?.code==="23505") return resposta({erro:"Há uma solicitação em andamento. Aguarde a conclusão."},409);
+      if(error?.code==="23505") return resposta({erro:"Pedido conflitante"},409);
       if(error) throw error;
       const {data,error:leitura}=await pedidos().select("id,status,comando").eq("id",p.id).eq("employee_id",e.id).maybeSingle();
       if(leitura || !data || data.comando!==comando) return resposta({erro:"Pedido conflitante"},409);

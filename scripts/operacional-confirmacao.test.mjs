@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 
 const script=readFileSync(new URL("../public/operacional/app.js",import.meta.url),"utf8");
 
-async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false) {
+async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false, statusPedido = "CONCLUIDA") {
   const nodes=new Map();
   const node=()=>({hidden:true,value:"",textContent:"",disabled:false,children:[],focus(){},
     classList:{remove(){},toggle(){}},setAttribute(){},append(item){this.children.push(item)},replaceChildren(){this.children=[]}});
@@ -34,7 +34,7 @@ async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false
       if(body.acao==="ultimo")resp={pedidos:ultimo?[ultimo]:[]};
       if(body.acao==="historico")resp={pedidos:ultimo?[ultimo]:[]};
       if(body.acao==="enviar"){pedido=body;resp={id:body.id,status:"NA_FILA",comando:body.codigo}}
-      if(body.acao==="pedido")resp={pedidos:[{id:pedido?.id||ultimo.id,codigo:pedido?.codigo||ultimo.codigo,rotina:pedido?.rotina||ultimo.rotina,comando:pedido?.codigo||ultimo.comando,status:"CONCLUIDA"}]};
+      if(body.acao==="pedido")resp={pedidos:[{id:pedido?.id||ultimo.id,codigo:pedido?.codigo||ultimo.codigo,rotina:pedido?.rotina||ultimo.rotina,comando:pedido?.codigo||ultimo.comando,status:statusPedido}]};
       return {ok:true,json:async()=>resp};
     }
     // Sem window.confirm, como acontece no WebView sem WebChromeClient.
@@ -124,7 +124,7 @@ test("sem direito de histórico, a última solicitação continua acessível e r
 test("retoma uma solicitação que estava em andamento antes de reabrir o app",async()=>{
   const {get,submit}=await app({id:"anterior",codigo:"46719",rotina:"a",comando:"46719 a3",status:"EXECUTANDO"});
   await get("loginForm").onsubmit(submit);
-  assert.equal(get("consulta").disabled,true);
+  assert.equal(get("consulta").disabled,false);
   assert.match(texto(get("resultado")),/Executando/);
   await get("atualizarUltimo").onclick();
   assert.equal(get("consulta").disabled,false);
@@ -152,4 +152,21 @@ test("primeiro login envia senha uma vez, demais chamadas usam sessão",async()=
   await get("pedidoForm").onsubmit(submit);
   assert.equal(authHeaders.filter(Boolean).length,1);
   assert.equal(chamadas.some(c=>c.acao==="enviar"),true);
+});
+
+test("aceita três ajustes consecutivos mesmo com o primeiro executando e mantém o último",async()=>{
+  const {get,chamadas,submit}=await app(null,true,false,"EXECUTANDO");
+  await get("loginForm").onsubmit(submit);
+  for (const codigo of ["46719","15230","52274"]) {
+    assert.equal(get("ajuste").disabled,false);
+    get("ajuste").onclick();
+    get("codigo").value=codigo; get("qtd").value="3";
+    const confirmar=get("pedidoForm").onsubmit(submit);
+    get("aceitarConfirmacao").onclick(); await confirmar;
+    assert.match(texto(get("resultado")),new RegExp(codigo));
+  }
+  const enviados=chamadas.filter(c=>c.acao==="enviar");
+  assert.equal(enviados.length,3);
+  assert.equal(new Set(enviados.map(c=>c.id)).size,3);
+  assert.doesNotMatch(texto(get("resultado")),/46719|15230/);
 });
