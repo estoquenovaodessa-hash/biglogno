@@ -43,7 +43,8 @@
     left: 18%;
     top: 36.4%;
     width: 31.5%;
-    height: 39%;
+    min-height: 39%;
+    height: auto;
     min-width: 0;
     display: grid;
     align-content: center;
@@ -439,3 +440,13 @@
 }
 
 
+
+@media (min-width: 1025px) {
+  .biglog-login__desktop-apk { margin-top: 2px; }
+  .biglog-login__desktop-apk .biglog-login__desktop-install-copy :is(strong,small) { white-space: normal; }
+}
+@media (max-width: 1024px) {
+  .biglog-login__mobile-apk { margin-top: 12px; justify-content: space-between; }
+  .biglog-login__mobile-apk span { flex: 1; text-align: left; }
+  .biglog-login__mobile-apk small { display: block; font-size: 12px; color: #c6e1ff; font-weight: 650; }
+}

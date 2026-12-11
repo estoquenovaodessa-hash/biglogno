@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Download, Eye, EyeOff, LogIn, MonitorDown, LockKeyhole } from "lucide-react";
+import { Download, Eye, EyeOff, LogIn, MonitorDown, LockKeyhole, Smartphone } from "lucide-react";
 import { getAccess, unlockAccess } from "@/lib/access.functions";
 import type { AccessRole } from "@/lib/access-policy";
 import "./access-gate.css";
@@ -193,6 +193,14 @@ export function AccessGate({ children }: { children: (role: AccessRole, onExit: 
             ) : (
               <p className="biglog-login__desktop-installed" role="status">BigLog instalado</p>
             )}
+            <a className="biglog-login__desktop-install-choice biglog-login__desktop-apk" href="/downloads/BigLogNo-Operacional.apk" download="BigLogNo-Operacional.apk">
+              <Smartphone size={24} className="biglog-login__desktop-choice-icon" aria-hidden="true" />
+              <span className="biglog-login__desktop-install-copy">
+                <strong>Baixar BigLogNo Operacional</strong>
+                <small>Android (.APK) · operações de estoque</small>
+              </span>
+              <Download size={19} className="biglog-login__desktop-choice-action" aria-hidden="true" />
+            </a>
           </section>
         </div>
       </section>
@@ -266,6 +274,11 @@ export function AccessGate({ children }: { children: (role: AccessRole, onExit: 
               )}
             </section>
           )}
+          <a className="biglog-login__mobile-install-secondary biglog-login__mobile-apk" href="/downloads/BigLogNo-Operacional.apk" download="BigLogNo-Operacional.apk">
+            <Smartphone size={22} aria-hidden="true" />
+            <span>Baixar BigLogNo Operacional <small>Android (.APK)</small></span>
+            <Download size={20} aria-hidden="true" />
+          </a>
         </div>
 
         <footer className="biglog-login__mobile-signature">
