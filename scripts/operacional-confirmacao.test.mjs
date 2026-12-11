@@ -6,21 +6,31 @@ import { randomUUID } from "node:crypto";
 
 const script=readFileSync(new URL("../public/operacional/app.js",import.meta.url),"utf8");
 
-function app(ultimo = null, direitoHistorico = true) {
+async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false) {
   const nodes=new Map();
   const node=()=>({hidden:true,value:"",textContent:"",disabled:false,children:[],focus(){},
     classList:{remove(){},toggle(){}},setAttribute(){},append(item){this.children.push(item)},replaceChildren(){this.children=[]}});
   const get=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
   const chamadas=[];
   let pedido;
+  let cookie = sessaoGravada;
+  let recarregou = false;
+  const authHeaders = [];
   const context={
     document:{getElementById:get,createElement:node,addEventListener(){},removeEventListener(){}},
     crypto:{randomUUID}, clearInterval(){},setInterval(){return 1;},
+    location:{reload(){recarregou=true}},
     fetch:async (url,opts)=>{
       const body=JSON.parse(opts.body);
       chamadas.push(body);
+      authHeaders.push(opts.headers.Authorization);
       let resp={};
-      if(body.acao==="entrar")resp={nome:"Operador",direitos:{autcomSaldo:true,autcomAjuste:true,autcomHistorico:direitoHistorico}};
+      if(body.acao==="entrar"){
+        if(!cookie && !opts.headers.Authorization) return {ok:false,status:401,json:async()=>({erro:"Acesso inválido"})};
+        cookie=true;
+        resp={nome:"Operador",direitos:{autcomSaldo:true,autcomAjuste:true,autcomHistorico:direitoHistorico}};
+      }
+      if(body.acao==="sair"){cookie=false;resp={ok:true}}
       if(body.acao==="ultimo")resp={pedidos:ultimo?[ultimo]:[]};
       if(body.acao==="historico")resp={pedidos:ultimo?[ultimo]:[]};
       if(body.acao==="enviar"){pedido=body;resp={id:body.id,status:"NA_FILA",comando:body.codigo}}
@@ -31,11 +41,14 @@ function app(ultimo = null, direitoHistorico = true) {
   };
   runInNewContext(script,context);
   const submit={preventDefault(){}};
-  return {get,chamadas,submit};
+  // Deixa o teste de restauração automática terminar antes de interagir.
+  await new Promise(resolve=>setImmediate(resolve));
+  get("senha").value="senha-teste";
+  return {get,chamadas,submit,authHeaders,session:()=>cookie,recarregou:()=>recarregou};
 }
 
 test("ajuste exibe confirmação no Android e envia só depois da aprovação explícita",async()=>{
-  const {get,chamadas,submit}=app();
+  const {get,chamadas,submit}=await app();
   await get("loginForm").onsubmit(submit);
   get("ajuste").onclick();
   get("codigo").value="46719";
@@ -60,7 +73,7 @@ test("ajuste exibe confirmação no Android e envia só depois da aprovação ex
 });
 
 test("consulta permanece direta, sem pedir confirmação",async()=>{
-  const {get,chamadas,submit}=app();
+  const {get,chamadas,submit}=await app();
   await get("loginForm").onsubmit(submit);
   get("consulta").onclick();
   get("codigo").value="46719";
@@ -75,7 +88,7 @@ function texto(n) { return [n.textContent,...n.children.map(texto)].join(" "); }
 
 test("a última solicitação permanece ao entrar e só é substituída após novo envio",async()=>{
   const antigo={id:"anterior",codigo:"15230",rotina:"consulta_saldo",comando:"15230 - 1",status:"CONCLUIDA"};
-  const {get,chamadas,submit}=app(antigo);
+  const {get,chamadas,submit}=await app(antigo);
   await get("loginForm").onsubmit(submit);
   assert.match(texto(get("resultado")),/15230/);
   assert.equal(get("historicoPanel").hidden,true);
@@ -100,7 +113,7 @@ test("a última solicitação permanece ao entrar e só é substituída após no
 });
 
 test("sem direito de histórico, a última solicitação continua acessível e registros não aparecem",async()=>{
-  const {get,chamadas,submit}=app({id:"anterior",codigo:"46719",rotina:"consulta_saldo",status:"CONCLUIDA"},false);
+  const {get,chamadas,submit}=await app({id:"anterior",codigo:"46719",rotina:"consulta_saldo",status:"CONCLUIDA"},false);
   await get("loginForm").onsubmit(submit);
   assert.equal(get("abaRegistros").hidden,true);
   assert.match(texto(get("resultado")),/46719/);
@@ -109,11 +122,34 @@ test("sem direito de histórico, a última solicitação continua acessível e r
 });
 
 test("retoma uma solicitação que estava em andamento antes de reabrir o app",async()=>{
-  const {get,submit}=app({id:"anterior",codigo:"46719",rotina:"a",comando:"46719 a3",status:"EXECUTANDO"});
+  const {get,submit}=await app({id:"anterior",codigo:"46719",rotina:"a",comando:"46719 a3",status:"EXECUTANDO"});
   await get("loginForm").onsubmit(submit);
   assert.equal(get("consulta").disabled,true);
   assert.match(texto(get("resultado")),/Executando/);
   await get("atualizarUltimo").onclick();
   assert.equal(get("consulta").disabled,false);
   assert.match(texto(get("resultado")),/Concluído/);
+});
+
+test("restaura a sessão do aparelho sem pedir senha e permite sair",async()=>{
+  const {get,chamadas,authHeaders,session,recarregou}=await app(null,true,true);
+  assert.equal(get("operacoes").hidden,false);
+  assert.equal(get("login").hidden,true);
+  assert.equal(authHeaders.every(v=>v===undefined),true);
+  assert.equal(chamadas.some(c=>c.acao==="ultimo"),true);
+  await get("sair").onclick();
+  assert.equal(session(),false);
+  assert.equal(recarregou(),true);
+});
+
+test("primeiro login envia senha uma vez, demais chamadas usam sessão",async()=>{
+  const {get,submit,chamadas,authHeaders,session}=await app();
+  await get("loginForm").onsubmit(submit);
+  assert.equal(session(),true);
+  assert.equal(get("senha").value,"");
+  assert.equal(authHeaders.filter(Boolean).length,1);
+  get("consulta").onclick(); get("codigo").value="46719";
+  await get("pedidoForm").onsubmit(submit);
+  assert.equal(authHeaders.filter(Boolean).length,1);
+  assert.equal(chamadas.some(c=>c.acao==="enviar"),true);
 });

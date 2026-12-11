@@ -1,18 +1,23 @@
 const el = id => document.getElementById(id);
-let senha = "", rotina = "", pedido = null, intervalo = null, pendente = null, direitos = {};
+let rotina = "", pedido = null, intervalo = null, pendente = null, direitos = {};
 let confirmando = false, enviando = false, carregandoUltimo = false, acompanhando = false;
 let aba = "operacoes";
 
 const labels = { NA_FILA: "Na fila", ENVIADO: "Aguardando ERP", EXECUTANDO: "Executando", CONCLUIDA: "Concluído", SEM_ALTERACAO: "Sem alteração", FALHA: "Falha", INCERTO: "Conferência necessária", CANCELADO: "Cancelado", CONFERIDO_MANUALMENTE: "Conferido manualmente" };
 const ativos = ["NA_FILA", "ENVIADO", "EXECUTANDO"];
 
-async function api(body) {
+async function api(body, chave) {
   const resposta = await fetch("/api/autcom-app", {
-    method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + senha },
+    method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json", ...(chave && { Authorization: "Bearer " + chave }) },
     body: JSON.stringify(body), cache: "no-store"
   });
   const dados = await resposta.json();
-  if (!resposta.ok) throw new Error(dados.erro || "Serviço indisponível");
+  if (!resposta.ok) {
+    const erro = new Error(dados.erro || "Serviço indisponível");
+    erro.status = resposta.status;
+    throw erro;
+  }
   return dados;
 }
 
@@ -186,12 +191,13 @@ async function carregarUltimo() {
   }
 }
 
-el("loginForm").onsubmit = async e => {
-  e.preventDefault();
+async function entrar(chave, automatico = false) {
+  el("entrar").disabled = true;
+  el("entrar").textContent = automatico ? "Verificando acesso…" : "Entrando…";
   aviso();
-  senha = el("senha").value.trim();
   try {
-    const r = await api({ acao: "entrar" });
+    // Somente o primeiro login envia a senha. A sessão HttpOnly é persistente.
+    const r = await api({ acao: "entrar" }, chave);
     direitos = r.direitos;
     el("senha").value = "";
     el("nome").textContent = "Olá, " + r.nome;
@@ -205,9 +211,18 @@ el("loginForm").onsubmit = async e => {
     await trocarAba("operacoes");
     await carregarUltimo();
   } catch (e) {
-    if (el("login").hidden === false) senha = "";
-    aviso(e);
+    // Um aparelho ainda sem sessão abre normalmente a tela de login.
+    if (!automatico || (e.status !== 401 && e.status !== 403)) aviso(e);
+  } finally {
+    el("senha").value = "";
+    el("entrar").disabled = false;
+    el("entrar").textContent = "Entrar";
   }
+}
+el("loginForm").onsubmit = async e => {
+  e.preventDefault();
+  if (el("entrar").disabled) return;
+  await entrar(el("senha").value.trim());
 };
 function escolher(r) {
   if (pedido || pendente || enviando || confirmando || carregandoUltimo) return;
@@ -266,5 +281,11 @@ el("recarregar").onclick = () => historico().catch(aviso);
 el("sair").onclick = async () => {
   if (confirmando || enviando) return;
   if ((pedido || pendente) && !await confirmarNaTela("Sair do aplicativo", "Há uma solicitação sem confirmação final. Sair não cancela a operação.", "Sair")) return;
-  location.reload();
+  try {
+    await api({ acao: "sair" });
+    location.reload();
+  } catch (e) { aviso(e); }
 };
+
+// Verifica a sessão gravada no aparelho antes de solicitar a senha.
+void entrar(undefined, true);

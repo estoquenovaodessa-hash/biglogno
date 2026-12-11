@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="stylesheet" href="app.css?v=3">
-<script src="app.js?v=3" defer></script>
+<script src="app.js?v=4" defer></script>
 </head>
 <body>
 <header class="app-header">
@@ -28,7 +28,7 @@
     <form id="loginForm">
       <label for="senha">Senha do aplicativo</label>
       <input id="senha" type="password" autocomplete="current-password" required placeholder="Cole a senha recebida">
-      <button class="primary">Entrar</button>
+      <button id="entrar" class="primary" disabled>Verificando acesso…</button>
     </form>
   </section>
   <section id="operacoes" hidden>

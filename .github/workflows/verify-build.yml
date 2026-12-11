@@ -88,6 +88,6 @@ jobs:
       - name: Testar PDF de auditoria do robô e download automático
         run: bun test src/lib/pdf-ajustes-estoque.test.ts
       - name: Testar confirmação de ajustes no aplicativo Android
-        run: node --test scripts/operacional-confirmacao.test.mjs
+        run: node --test scripts/operacional-confirmacao.test.mjs scripts/operacional-sessao.test.mjs
       - name: Executar build de producao
         run: npm run build

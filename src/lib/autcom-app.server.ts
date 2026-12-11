@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { employeeListSchema, effectiveEmployeePermissions } from "./employees";
+import { criarSessaoApp, limparSessaoApp, lerSessaoApp, sessaoAppValida } from "./autcom-app-session.server";
 import { autenticarBot } from "./consulta-zona-segura.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
@@ -9,7 +10,9 @@ const db: SupabaseClient = supabaseAdmin;
 const pedidos = () => db.from("autcom_app_pedidos");
 const credenciais = () => db.from("autcom_app_credenciais");
 const hash = (v:string) => createHash("sha256").update(v).digest("hex");
-const resposta = (v:unknown,status=200) => Response.json(v,{status,headers:{"cache-control":"no-store"}});
+const resposta = (v:unknown,status=200,cookie?:string) => Response.json(v,{status,headers:{
+  "cache-control":"no-store", ...(cookie && {"set-cookie":cookie})
+}});
 async function funcionario(id:string) {
   const {data,error} = await db.from("app_state").select("value").eq("key","employees").maybeSingle();
   if(error) throw error;
@@ -66,15 +69,30 @@ export async function responderApp(request:Request) {
       if(leitura) throw leitura;
       return resposta({ok:data?.status===p.status});
     }
-    const auth=/^Bearer ([a-f0-9-]{36})\.([A-Za-z0-9_-]{32})$/.exec(request.headers.get("authorization")??"");
-    if(!auth || !uuid.safeParse(auth[1]).success) return resposta({erro:"Acesso inválido"},401);
-    const {data:cred,error}=await credenciais().select("segredo_hash").eq("employee_id",auth[1]).maybeSingle();
+    // A sessão do aparelho é usada somente pelo app, com proteção contra
+    // requisições de outras origens. A comunicação Bot/ERP continua via token.
+    const origin=request.headers.get("origin");
+    if(origin && origin !== new URL(request.url).origin) return resposta({erro:"Origem não autorizada"},403);
+    if(!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return resposta({erro:"Formato inválido"},415);
+    if(body.acao==="sair") return resposta({ok:true},200,limparSessaoApp());
+    const authorization=request.headers.get("authorization");
+    const auth=/^Bearer ([a-f0-9-]{36})\.([A-Za-z0-9_-]{32})$/.exec(authorization??"");
+    if(authorization && !auth) return resposta({erro:"Acesso inválido"},401,limparSessaoApp());
+    const sessao=lerSessaoApp(request.headers.get("cookie"));
+    const id=auth?.[1] ?? sessao?.employeeId;
+    if(!id || !uuid.safeParse(id).success) return resposta({erro:"Acesso inválido"},401,limparSessaoApp());
+    const {data:cred,error}=await credenciais().select("segredo_hash").eq("employee_id",id).maybeSingle();
     if(error) throw error;
-    if(!cred || !timingSafeEqual(Buffer.from(cred.segredo_hash),Buffer.from(hash(auth[2])))) return resposta({erro:"Acesso inválido"},401);
-    const e=await funcionario(auth[1]);
-    if(!e || !effectiveEmployeePermissions(e).autcomApp) return resposta({erro:"Acesso desabilitado"},403);
+    const secret=process.env.SESSION_SECRET;
+    if(!secret) return resposta({erro:"Sessão indisponível"},503);
+    const valido=cred && typeof cred.segredo_hash==="string" && /^[a-f0-9]{64}$/.test(cred.segredo_hash) &&
+      (auth ? timingSafeEqual(Buffer.from(cred.segredo_hash),Buffer.from(hash(auth[2]))) :
+        !!sessao && sessaoAppValida(sessao,cred.segredo_hash,secret));
+    if(!valido) return resposta({erro:"Acesso inválido"},401,limparSessaoApp());
+    const e=await funcionario(id);
+    if(!e || !effectiveEmployeePermissions(e).autcomApp) return resposta({erro:"Acesso desabilitado"},403,limparSessaoApp());
     const direitos=effectiveEmployeePermissions(e);
-    if(body.acao==="entrar") return resposta({nome:e.name,direitos});
+    if(body.acao==="entrar") return resposta({nome:e.name,direitos},200,criarSessaoApp(id,cred.segredo_hash,secret));
     if(["enviar","historico","pedido","ultimo"].includes(body.acao)){
       const {error}=await pedidos().update({status:"CANCELADO",detalhe:"Prazo de execução expirado",atualizado_em:new Date().toISOString()})
         .eq("employee_id",e.id).eq("status","NA_FILA").lt("criado_em",new Date(Date.now()-300000).toISOString());
