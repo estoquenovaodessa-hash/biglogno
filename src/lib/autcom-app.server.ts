@@ -75,7 +75,7 @@ export async function responderApp(request:Request) {
     if(!e || !effectiveEmployeePermissions(e).autcomApp) return resposta({erro:"Acesso desabilitado"},403);
     const direitos=effectiveEmployeePermissions(e);
     if(body.acao==="entrar") return resposta({nome:e.name,direitos});
-    if(["enviar","historico","pedido"].includes(body.acao)){
+    if(["enviar","historico","pedido","ultimo"].includes(body.acao)){
       const {error}=await pedidos().update({status:"CANCELADO",detalhe:"Prazo de execução expirado",atualizado_em:new Date().toISOString()})
         .eq("employee_id",e.id).eq("status","NA_FILA").lt("criado_em",new Date(Date.now()-300000).toISOString());
       if(error) throw error;
@@ -92,11 +92,11 @@ export async function responderApp(request:Request) {
       if(leitura || !data || data.comando!==comando) return resposta({erro:"Pedido conflitante"},409);
       return resposta(data);
     }
-    if(body.acao==="historico" || body.acao==="pedido"){
+    if(body.acao==="historico" || body.acao==="pedido" || body.acao==="ultimo"){
       if(body.acao==="historico" && !direitos.autcomHistorico) return resposta({erro:"Sem permissão"},403);
-      let q=pedidos().select("id,comando,status,criado_em,resultado,detalhe").eq("employee_id",e.id);
+      let q=pedidos().select("id,rotina,codigo,comando,status,criado_em,resultado,detalhe").eq("employee_id",e.id);
       if(body.acao==="pedido") q=q.eq("id",uuid.parse(body.id));
-      const {data,error}=await q.order("criado_em",{ascending:false}).limit(body.acao==="pedido"?1:50);
+      const {data,error}=await q.order("criado_em",{ascending:false}).order("id",{ascending:false}).limit(body.acao==="historico"?50:1);
       if(error) throw error;
       return resposta({pedidos:data});
     }

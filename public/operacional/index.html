@@ -1,29 +1,88 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#102e57">
-<meta name="referrer" content="no-referrer"><title>BigLogNo Operacional</title>
-<link rel="manifest" href="manifest.json"><link rel="icon" href="/icons/icon-192.png"><link rel="stylesheet" href="app.css?v=2">
-<script src="app.js?v=2" defer></script></head>
-<body><header><img src="/icons/icon-192.png" alt="" width="44" height="44"><div><strong>BigLogNo</strong><small>Operações · Nova Odessa</small></div><button id="sair" hidden>Sair</button></header>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f8fc">
+<meta name="referrer" content="no-referrer">
+<title>BigLogNo Operacional</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="stylesheet" href="app.css?v=3">
+<script src="app.js?v=3" defer></script>
+</head>
+<body>
+<header class="app-header">
+  <div class="header-inner">
+    <div class="brand"><img src="/icons/icon-192.png" alt="" width="42" height="42"><div><strong>BigLogNo</strong><small>Operacional</small></div></div>
+    <button id="sair" class="icon-button" type="button" title="Sair do aplicativo" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m10-9h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Sair</span>
+    </button>
+  </div>
+</header>
 <main>
-<section id="login" class="panel"><p class="eyebrow">ACESSO INDIVIDUAL</p><h1>Entre para operar</h1><p>Use a senha individual gerada pelo gestor no cadastro de funcionários.</p>
-<form id="loginForm"><label for="senha">Senha do aplicativo</label><input id="senha" type="password" autocomplete="current-password" required placeholder="Cole a senha recebida"><button class="primary">Entrar</button></form></section>
-<section id="operacoes" hidden><p class="eyebrow">EMPRESA 002</p><h1 id="nome">Olá!</h1>
-<div class="actions"><button id="consulta" class="tile" hidden><span>🔎</span><b>Consultar saldo</b><small>Saldo e última contagem</small></button><button id="ajuste" class="tile" hidden><span>📋</span><b>Ajustar estoque</b><small>Registrar contagem física</small></button></div>
-<p class="eyebrow">Em desenvolvimento: alteração de endereço e transferência.</p>
-<div class="panel" id="formPanel" hidden><h2 id="rotulo"></h2><form id="pedidoForm"><label for="codigo">Código do produto</label><input id="codigo" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required placeholder="46719"><div id="qtdBox" hidden><label for="qtd">Quantidade física contada</label><input id="qtd" inputmode="decimal" pattern="[0-9]{1,6}([.,][0-9]{1,3})?" placeholder="0"></div><button class="primary" id="enviar">Enviar ao Autcom</button></form></div>
-<div class="panel" id="atual" hidden><h2>Solicitação atual</h2><div id="resultado"></div></div>
-<div class="panel" id="historicoPanel" hidden><div class="between"><h2>Meu histórico</h2><button id="recarregar">Atualizar</button></div><div id="historico"></div></div>
-</section><p id="erro" role="alert"></p></main><footer>BIGLOGNO · BIGNOTTO FERRAMENTAS</footer>
+  <section id="login" class="login-card panel">
+    <p class="eyebrow">Acesso individual</p>
+    <h1>Entre para operar</h1>
+    <p class="muted">Use sua senha individual, gerada no cadastro de funcionários do BigLogNo.</p>
+    <form id="loginForm">
+      <label for="senha">Senha do aplicativo</label>
+      <input id="senha" type="password" autocomplete="current-password" required placeholder="Cole a senha recebida">
+      <button class="primary">Entrar</button>
+    </form>
+  </section>
+  <section id="operacoes" hidden>
+    <div class="intro"><div><p class="eyebrow">Nova Odessa · Empresa 002</p><h1 id="nome">Olá!</h1></div></div>
+    <div id="telaOperacoes">
+      <div class="section-heading"><h2>Operações</h2><span>Autcom ERP</span></div>
+      <div class="actions">
+        <button id="consulta" class="tile" type="button" hidden>
+          <span class="tile-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
+          <b>Consultar saldo</b><small>Estoque e contagem</small>
+        </button>
+        <button id="ajuste" class="tile" type="button" hidden>
+          <span class="tile-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="m9 14 2 2 4-4"/></svg></span>
+          <b>Ajustar estoque</b><small>Contagem física</small>
+        </button>
+      </div>
+      <div id="formPanel" class="panel form-panel" hidden>
+        <div class="section-heading"><h2 id="rotulo"></h2><button id="fecharForm" class="text-button" type="button">Fechar</button></div>
+        <form id="pedidoForm">
+          <label for="codigo">Código do produto</label>
+          <input id="codigo" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required placeholder="Ex. 46719" autocomplete="off">
+          <div id="qtdBox" hidden><label for="qtd">Quantidade física contada</label><input id="qtd" inputmode="decimal" pattern="[0-9]{1,6}([.,][0-9]{1,3})?" placeholder="0" autocomplete="off"></div>
+          <button class="primary" id="enviar">Enviar ao Autcom</button>
+        </form>
+      </div>
+      <div class="section-heading last-heading"><h2>Última solicitação</h2><button id="atualizarUltimo" class="text-button" type="button">Atualizar</button></div>
+      <div class="panel result-panel" id="atual">
+        <div id="resultado" aria-live="polite"><p class="empty">Nenhuma solicitação realizada.</p></div>
+      </div>
+    </div>
+    <section id="historicoPanel" hidden>
+      <div class="section-heading"><div><h2>Registros</h2><p class="muted history-subtitle">Seu histórico de operações</p></div><button id="recarregar" type="button" class="text-button">Atualizar</button></div>
+      <div id="historico" class="history-list"></div>
+    </section>
+  </section>
+  <p id="erro" class="error" role="alert" hidden></p>
+</main>
+<nav id="navegacao" class="bottom-nav" aria-label="Navegação do aplicativo" hidden>
+  <div class="nav-inner">
+    <button id="abaOperacoes" class="nav-button selected" type="button" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+      Operações
+    </button>
+    <button id="abaRegistros" class="nav-button" type="button" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h8"/></svg>
+      Registros
+    </button>
+  </div>
+</nav>
 <div id="confirmacao" class="modal" hidden>
   <section class="panel modal-card" role="alertdialog" aria-modal="true" aria-labelledby="confirmacaoTitulo" aria-describedby="confirmacaoTexto">
-    <h2 id="confirmacaoTitulo">Confirmar operação</h2>
-    <p id="confirmacaoTexto"></p>
-    <div class="modal-actions">
-      <button id="cancelarConfirmacao" type="button">Cancelar</button>
-      <button id="aceitarConfirmacao" type="button" class="primary">Confirmar</button>
-    </div>
+    <h2 id="confirmacaoTitulo">Confirmar operação</h2><p id="confirmacaoTexto" class="muted"></p>
+    <div class="modal-actions"><button id="cancelarConfirmacao" type="button" class="secondary">Cancelar</button><button id="aceitarConfirmacao" type="button" class="primary">Confirmar</button></div>
   </section>
 </div>
-</body></html>
+</body>
+</html>
