@@ -124,3 +124,5 @@ input::placeholder { color: var(--placeholder); }
 .theme-button { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; background: var(--subsurface); padding: 7px 9px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); font-size: 12px; font-weight: 650; }
 .theme-button svg { width: 18px; height: 18px; }
 .theme-button:hover { border-color: var(--selected-border); color: var(--primary); }
+
+.order-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;padding:12px;border:1px solid var(--border);border-radius:12px}.order-row button{grid-column:1/-1;justify-self:end}.order-field{min-width:0}.order-field input{width:100%;box-sizing:border-box}#confirmacaoTexto{white-space:pre-line;max-height:48vh;overflow:auto}

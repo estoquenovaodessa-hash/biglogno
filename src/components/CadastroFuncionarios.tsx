@@ -46,6 +46,7 @@ const permissionLabels: { key: EmployeePermission; label: string; description: s
   { key: "conferencia", label: "Conferência", description: "Registrar conferências e operar retiradas" },
   { key: "autcomApp", label: "AUTCOM-BOT · Acessar aplicativo", description: "Permite usar o aplicativo operacional" },
   { key: "autcomSaldo", label: "AUTCOM-BOT · Consultar saldo", description: "Consulta no ERP da empresa 002" },
+  { key: "autcomPedidoMatriz", label: "AUTCOM-BOT · Fazer pedido matriz", description: "Emite pedidos de venda para a matriz no ERP" },
   { key: "autcomAjuste", label: "AUTCOM-BOT · Ajustar estoque", description: "Registra a contagem física no ERP" },
   { key: "autcomHistorico", label: "AUTCOM-BOT · Histórico", description: "Consultar as próprias operações" },
 ];

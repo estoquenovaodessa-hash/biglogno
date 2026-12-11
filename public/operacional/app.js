@@ -2,6 +2,7 @@ const el = id => document.getElementById(id);
 let rotina = "", pedido = null, intervalo = null, pendente = null, direitos = {};
 let confirmando = false, enviando = false, carregandoUltimo = false, acompanhando = false;
 let aba = "operacoes";
+let extras = [];
 
 const labels = { NA_FILA: "Na fila", ENVIADO: "Aguardando ERP", EXECUTANDO: "Executando", CONCLUIDA: "Concluído", SEM_ALTERACAO: "Sem alteração", FALHA: "Falha", INCERTO: "Conferência necessária", CANCELADO: "Cancelado", CONFERIDO_MANUALMENTE: "Conferido manualmente" };
 const ativos = ["NA_FILA", "ENVIADO", "EXECUTANDO"];
@@ -80,14 +81,18 @@ function mostrar(p, parent) {
   const head = grupo(item, "item-head");
   const info = grupo(head, "item-info");
   const ajuste = p.rotina === "a" || /\sa\d/i.test(p.comando || "");
-  linha(info, ajuste ? "Ajuste de estoque" : "Consulta de saldo", "item-type");
-  linha(info, p.codigo || (p.comando || "").split(/\s/)[0] || "Produto", "item-code");
+  const matriz = p.rotina === "pedido_matriz";
+  linha(info, matriz ? "Pedido matriz" : ajuste ? "Ajuste de estoque" : "Consulta de saldo", "item-type");
+  linha(info, matriz ? "Matriz · Cliente 1" : p.codigo || (p.comando || "").split(/\s/)[0] || "Produto", "item-code");
   const status = ["CONCLUIDA", "SEM_ALTERACAO", "CONFERIDO_MANUALMENTE"].includes(p.status) ? " ok" :
     ["FALHA", "INCERTO", "CANCELADO"].includes(p.status) ? " bad" : "";
   linha(head, labels[p.status] || p.status, "status" + status);
 
   const r = p.resultado || {};
-  if (Array.isArray(r.consultas)) {
+  if (matriz) {
+    try { for (const i of JSON.parse(p.comando)) linha(item, i.codigo + " · " + i.quantidade + " un.", "item-detail"); } catch {}
+    if (r.documento) metric(grupo(item, "metrics"), "Número do pedido", r.documento);
+  } else if (Array.isArray(r.consultas)) {
     for (const c of r.consultas) {
       if (c.status === "CADASTRADO") {
         const metrics = grupo(item, "metrics");
@@ -119,6 +124,8 @@ function limparForm() {
   el("formPanel").hidden = true;
   el("consulta").classList.remove("selected");
   el("ajuste").classList.remove("selected");
+  el("matriz").classList.remove("selected");
+  extras = []; el("extras").replaceChildren();
   el("codigo").value = "";
   el("qtd").value = "";
 }
@@ -126,6 +133,9 @@ function atualizarBotoes() {
   const ocupado = Boolean(enviando || carregandoUltimo || pendente);
   el("consulta").disabled = ocupado;
   el("ajuste").disabled = ocupado;
+  el("matriz").disabled = ocupado;
+  el("adicionar").disabled = Boolean(pendente || enviando || extras.length >= 29);
+  for (const item of extras) for (const n of [item.codigo,item.quantidade,item.remover]) n.disabled=Boolean(pendente || enviando);
   el("enviar").disabled = Boolean(enviando || carregandoUltimo);
   el("fecharForm").disabled = Boolean(pendente || enviando);
   el("codigo").disabled = Boolean(pendente || enviando);
@@ -207,6 +217,7 @@ async function entrar(chave, automatico = false) {
     el("navegacao").hidden = false;
     el("consulta").hidden = !direitos.autcomSaldo;
     el("ajuste").hidden = !direitos.autcomAjuste;
+    el("matriz").hidden = !direitos.autcomPedidoMatriz;
     el("abaRegistros").hidden = !direitos.autcomHistorico;
     await trocarAba("operacoes");
     await carregarUltimo();
@@ -229,15 +240,35 @@ function escolher(r) {
   if (rotina !== r || el("formPanel").hidden) limparForm();
   rotina = r;
   el("formPanel").hidden = false;
-  el("rotulo").textContent = r === "a" ? "Ajustar estoque" : "Consultar saldo";
-  el("qtdBox").hidden = r !== "a";
-  el("qtd").required = r === "a";
+  el("rotulo").textContent = r === "pedido_matriz" ? "Fazer pedido matriz" : r === "a" ? "Ajustar estoque" : "Consultar saldo";
+  el("qtdLabel").textContent = r === "pedido_matriz" ? "Quantidade" : "Quantidade física contada";
+  el("extras").hidden = el("adicionar").hidden = r !== "pedido_matriz";
+  el("matriz").classList.toggle("selected", r === "pedido_matriz");
+  el("qtdBox").hidden = r === "consulta_saldo";
+  el("qtd").required = r !== "consulta_saldo";
   el("consulta").classList.toggle("selected", r === "consulta_saldo");
   el("ajuste").classList.toggle("selected", r === "a");
   el("codigo").focus();
 }
 el("consulta").onclick = () => escolher("consulta_saldo");
 el("ajuste").onclick = () => escolher("a");
+el("matriz").onclick = () => escolher("pedido_matriz");
+el("adicionar").onclick = () => {
+  if (extras.length >= 29 || pendente || enviando || confirmando) return;
+  const row = grupo(el("extras"), "order-row");
+  const make = (label, pattern, inputmode) => {
+    const wrap = grupo(row, "order-field");
+    const cap = document.createElement("label"); cap.textContent = label;
+    const input = document.createElement("input"); input.required = true; input.pattern = pattern; input.inputMode = inputmode;
+    cap.append(input); wrap.append(cap); return input;
+  };
+  const codigo=make("Código", "[0-9]{1,12}", "numeric");
+  const quantidade=make("Quantidade", "[0-9]{1,6}([.,][0-9]{1,3})?", "decimal");
+  const remover=document.createElement("button"); remover.type="button"; remover.className="text-button"; remover.textContent="Remover"; row.append(remover);
+  const item={codigo,quantidade,remover}; extras.push(item);
+  remover.onclick=()=>{if(pendente || enviando || confirmando)return; extras=extras.filter(i=>i!==item); row.remove(); atualizarBotoes();};
+  atualizarBotoes(); codigo.focus();
+};
 el("fecharForm").onclick = () => { if (!pendente && !enviando) limparForm(); };
 
 el("pedidoForm").onsubmit = async e => {
@@ -251,14 +282,21 @@ el("pedidoForm").onsubmit = async e => {
     if (operacao === "a" && !await confirmarNaTela("Confirmar ajuste de estoque",
       "Produto " + codigo + " · quantidade física contada: " + quantidade + " un. O Autcom ajustará o estoque para esse saldo.",
       "Confirmar ajuste")) return;
-    pendente = { acao: "enviar", id: crypto.randomUUID(), rotina: operacao, codigo, ...(operacao === "a" ? { quantidade } : {}) };
+    if (operacao === "pedido_matriz") {
+      const itens = [{codigo,quantidade}, ...extras.map(i=>({codigo:i.codigo.value,quantidade:i.quantidade.value}))];
+      if (itens.some(i=>!/^\d{1,12}$/.test(i.codigo) || Number(i.codigo)<=0 || !/^\d{1,6}([.,]\d{1,3})?$/.test(i.quantidade) || !(Number(i.quantidade.replace(",","."))>0 && Number(i.quantidade.replace(",","."))<=100000)) || new Set(itens.map(i=>Number(i.codigo))).size!==itens.length) {
+        aviso(new Error("Informe códigos diferentes e quantidades positivas (até 100.000).")); return;
+      }
+      if (!await confirmarNaTela("Confirmar pedido matriz", itens.map(i=>i.codigo+" · "+i.quantidade+" un.").join("\n")+"\nEmitir um único pedido no ERP para o cliente 1?", "Emitir pedido")) return;
+      pendente={acao:"enviar",id:crypto.randomUUID(),rotina:operacao,itens};
+    } else pendente = { acao: "enviar", id: crypto.randomUUID(), rotina: operacao, codigo, ...(operacao === "a" ? { quantidade } : {}) };
   }
   enviando = true;
   atualizarBotoes();
   el("enviar").textContent = "Enviando…";
   try {
     const r = await api(pendente);
-    const recebido = { ...r, rotina: pendente.rotina, codigo: pendente.codigo, status: r.status || "NA_FILA" };
+    const recebido = { ...r, rotina: pendente.rotina, codigo: pendente.codigo || pendente.itens?.[0]?.codigo, status: r.status || "NA_FILA" };
     pendente = null;
     el("enviar").textContent = "Enviar ao Autcom";
     limparForm();

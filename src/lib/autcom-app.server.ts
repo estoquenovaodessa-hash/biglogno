@@ -32,7 +32,15 @@ export async function listarHistorico() {
   return data as Array<{funcionario:string;comando:string;status:string;criado_em:string}>;
 }
 const uuid=z.string().uuid();
-const cmd=z.object({acao:z.literal("enviar"),id:uuid,rotina:z.enum(["consulta_saldo","a"]),codigo:z.string().regex(/^\d{1,12}$/),quantidade:z.string().regex(/^\d{1,6}(?:[.,]\d{1,3})?$/).optional()});
+const codigoSchema=z.string().regex(/^\d{1,12}$/);
+const quantidadeSchema=z.string().regex(/^\d{1,6}(?:[.,]\d{1,3})?$/);
+const itemSchema=z.object({codigo:codigoSchema.refine(v=>Number(v)>0),quantidade:quantidadeSchema.refine(v=>Number(v.replace(",","."))>0 && Number(v.replace(",","."))<=100000)});
+const cmd=z.discriminatedUnion("rotina",[
+  z.object({acao:z.literal("enviar"),id:uuid,rotina:z.literal("consulta_saldo"),codigo:codigoSchema}),
+  z.object({acao:z.literal("enviar"),id:uuid,rotina:z.literal("a"),codigo:codigoSchema,quantidade:quantidadeSchema}),
+  z.object({acao:z.literal("enviar"),id:uuid,rotina:z.literal("pedido_matriz"),itens:z.array(itemSchema).min(1).max(30)})
+]);
+const direitoRotina=(rotina:string)=>rotina==="a"?"autcomAjuste":rotina==="pedido_matriz"?"autcomPedidoMatriz":"autcomSaldo";
 const fim=z.object({acao:z.literal("resultado"),agente:uuid,id:uuid,status:z.enum(["EXECUTANDO","CONCLUIDA","SEM_ALTERACAO","FALHA","INCERTO","CANCELADO","CONFERIDO_MANUALMENTE"]),resultado:z.unknown().optional(),detalhe:z.string().max(600).optional()});
 export async function responderApp(request:Request) {
   try {
@@ -50,7 +58,7 @@ export async function responderApp(request:Request) {
         const recebidos=z.array(uuid).max(30).optional().parse(body.recebidos);
         const {data,error}=recebidos===undefined
           ? await db.rpc("autcom_app_claim",{p_agente:agente})
-          : await db.rpc("autcom_app_claim_fila",{p_agente:agente,p_recebidos:recebidos});
+          : await db.rpc(body.versao===2?"autcom_app_claim_fila_v2":"autcom_app_claim_fila",{p_agente:agente,p_recebidos:recebidos});
         if(error) throw error;
         return resposta({pedido:data});
       }
@@ -62,7 +70,7 @@ export async function responderApp(request:Request) {
           return resposta({erro:"Pedido expirado ou indisponível"},403);
         const e=await funcionario(p.employee_id);
         const d=e && effectiveEmployeePermissions(e);
-        if(!d || !d.autcomApp || !(p.rotina==="a"?d.autcomAjuste:d.autcomSaldo)) return resposta({erro:"Direito revogado"},403);
+        if(!d || !d.autcomApp || !d[direitoRotina(p.rotina)]) return resposta({erro:"Direito revogado"},403);
         return resposta({ok:true});
       }
       const p=fim.parse(body);
@@ -105,10 +113,12 @@ export async function responderApp(request:Request) {
     }
     if(body.acao==="enviar"){
       const p=cmd.parse(body);
-      if(!(p.rotina==="a"?direitos.autcomAjuste:direitos.autcomSaldo)) return resposta({erro:"Sem permissão"},403);
+      if(!direitos[direitoRotina(p.rotina)]) return resposta({erro:"Sem permissão"},403);
       if(p.rotina==="a" && (p.quantidade===undefined || Number(p.quantidade.replace(",","."))>100000)) return resposta({erro:"Quantidade inválida"},422);
-      const comando=p.rotina==="a"?p.codigo+" a"+p.quantidade:p.codigo+" - 1";
-      const {error}=await pedidos().upsert({id:p.id,employee_id:e.id,funcionario:e.name,rotina:p.rotina,comando,codigo:p.codigo},{onConflict:"id",ignoreDuplicates:true});
+      if(p.rotina==="pedido_matriz" && new Set(p.itens.map(i=>Number(i.codigo))).size!==p.itens.length) return resposta({erro:"Não repita códigos no pedido"},422);
+      const codigo=p.rotina==="pedido_matriz"?p.itens[0].codigo:p.codigo;
+      const comando=p.rotina==="pedido_matriz"?JSON.stringify(p.itens):p.rotina==="a"?p.codigo+" a"+p.quantidade:p.codigo+" - 1";
+      const {error}=await pedidos().upsert({id:p.id,employee_id:e.id,funcionario:e.name,rotina:p.rotina,comando,codigo},{onConflict:"id",ignoreDuplicates:true});
       if(error?.code==="23505") return resposta({erro:"Pedido conflitante"},409);
       if(error) throw error;
       const {data,error:leitura}=await pedidos().select("id,status,comando").eq("id",p.id).eq("employee_id",e.id).maybeSingle();

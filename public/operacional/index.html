@@ -8,9 +8,9 @@
 <title>BigLogNo Operacional</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=6">
 <script src="tema.js?v=1"></script>
-<script src="app.js?v=5" defer></script>
+<script src="app.js?v=6" defer></script>
 </head>
 <body>
 <header class="app-header">
@@ -52,13 +52,19 @@
           <span class="tile-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="m9 14 2 2 4-4"/></svg></span>
           <b>Ajustar estoque</b><small>Contagem física</small>
         </button>
+        <button id="matriz" class="tile" type="button" hidden>
+          <span class="tile-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 5h2l2 11h12l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span>
+          <b>Fazer pedido matriz</b><small>Pedido com vários produtos</small>
+        </button>
       </div>
       <div id="formPanel" class="panel form-panel" hidden>
         <div class="section-heading"><h2 id="rotulo"></h2><button id="fecharForm" class="text-button" type="button">Fechar</button></div>
         <form id="pedidoForm">
           <label for="codigo">Código do produto</label>
           <input id="codigo" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required placeholder="Ex. 46719" autocomplete="off">
-          <div id="qtdBox" hidden><label for="qtd">Quantidade física contada</label><input id="qtd" inputmode="decimal" pattern="[0-9]{1,6}([.,][0-9]{1,3})?" placeholder="0" autocomplete="off"></div>
+          <div id="qtdBox" hidden><label id="qtdLabel" for="qtd">Quantidade física contada</label><input id="qtd" inputmode="decimal" pattern="[0-9]{1,6}([.,][0-9]{1,3})?" placeholder="0" autocomplete="off"></div>
+          <div id="extras" hidden></div>
+          <button id="adicionar" class="secondary" type="button" hidden>+ Adicionar código</button>
           <button class="primary" id="enviar">Enviar ao Autcom</button>
         </form>
       </div>

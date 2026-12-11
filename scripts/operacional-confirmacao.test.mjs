@@ -28,7 +28,7 @@ async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false
       if(body.acao==="entrar"){
         if(!cookie && !opts.headers.Authorization) return {ok:false,status:401,json:async()=>({erro:"Acesso inválido"})};
         cookie=true;
-        resp={nome:"Operador",direitos:{autcomSaldo:true,autcomAjuste:true,autcomHistorico:direitoHistorico}};
+        resp={nome:"Operador",direitos:{autcomSaldo:true,autcomAjuste:true,autcomHistorico:direitoHistorico,autcomPedidoMatriz:true}};
       }
       if(body.acao==="sair"){cookie=false;resp={ok:true}}
       if(body.acao==="ultimo")resp={pedidos:ultimo?[ultimo]:[]};
@@ -169,4 +169,26 @@ test("aceita três ajustes consecutivos mesmo com o primeiro executando e manté
   assert.equal(enviados.length,3);
   assert.equal(new Set(enviados.map(c=>c.id)).size,3);
   assert.doesNotMatch(texto(get("resultado")),/46719|15230/);
+});
+
+
+test("pedido matriz aceita múltiplos produtos em uma única solicitação",async()=>{
+  const {get,chamadas,submit}=await app();
+  await get("loginForm").onsubmit(submit);
+  assert.equal(get("matriz").hidden,false);
+  get("matriz").onclick();
+  get("codigo").value="46719";get("qtd").value="3";
+  get("adicionar").onclick();
+  const row=get("extras").children[0];
+  row.children[0].children[0].children[0].value="52274";
+  row.children[1].children[0].children[0].value="2";
+  const enviar=get("pedidoForm").onsubmit(submit);
+  assert.match(get("confirmacaoTexto").textContent,/46719.*3 un/);
+  assert.match(get("confirmacaoTexto").textContent,/52274.*2 un/);
+  assert.equal(chamadas.filter(c=>c.acao==="enviar").length,0);
+  get("aceitarConfirmacao").onclick(); await enviar;
+  const pedidos=chamadas.filter(c=>c.acao==="enviar");
+  assert.equal(pedidos.length,1);
+  assert.equal(pedidos[0].rotina,"pedido_matriz");
+  assert.deepEqual(pedidos[0].itens,[{codigo:"46719",quantidade:"3"},{codigo:"52274",quantidade:"2"}]);
 });
