@@ -200,6 +200,7 @@ export function aplicarAjusteEstoqueJson(
     const endereco = existing?.endereco || item?.endereco || enderecoRec?.endereco || "";
     const parsedAddress = parseAddress(endereco);
     const ajusteEstoqueRobo = {
+      registradoNaZonaEm: agora.iso,
       data: relatorio.data,
       saldoAnterior: row.saldoAnterior,
       saldoSolicitado: row.saldoSolicitado,

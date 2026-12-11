@@ -124,6 +124,7 @@ describe("Importação JSON do robô na Zona Segura", () => {
     expect(a.estoqueNaCorrecao).toBe(2);
     expect(a.status).toBe("Divergente");
     expect(a.dataCorrecao).toBe("2026-11-17");
+    expect(a.ajusteEstoqueRobo?.registradoNaZonaEm).toBe(agora.iso);
     expect(a.ajusteEstoqueRobo).toMatchObject({saldoAnterior:-3,saldoSolicitado:2,saldoAtual:2,ajusteRealizado:true});
     expect(resultado.zonaSegura[1].status).toBe("Correto");
     expect(resultado.conferencia["00475"].motivo).toBe("Divergente");
