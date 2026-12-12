@@ -53,6 +53,7 @@ function confirmarNaTela(titulo, mensagem, aceitar) {
 function aviso(erro) {
   el("erro").textContent = erro?.message || "";
   el("erro").hidden = !erro;
+  if (erro) el("erro").scrollIntoView?.({block:"nearest"});
 }
 function linha(parent, texto, classe) {
   const item = document.createElement("div");
@@ -90,7 +91,14 @@ function mostrar(p, parent) {
 
   const r = p.resultado || {};
   if (matriz) {
-    try { for (const i of JSON.parse(p.comando)) linha(item, i.codigo + " · " + i.quantidade + " un.", "item-detail"); } catch {}
+    try {
+      const produtos = JSON.parse(p.comando);
+      const lista = grupo(item, "order-list");
+      for (const i of produtos) {
+        linha(lista, i.codigo);
+        linha(lista, i.quantidade + " un.");
+      }
+    } catch { /* o primeiro retorno da fila pode vir sem o comando */ }
     if (r.documento) metric(grupo(item, "metrics"), "Número do pedido", r.documento);
   } else if (Array.isArray(r.consultas)) {
     for (const c of r.consultas) {
@@ -98,13 +106,16 @@ function mostrar(p, parent) {
         const metrics = grupo(item, "metrics");
         metric(metrics, "Saldo no ERP", c.saldo + " un.", classeSaldo(c.saldo));
         const nota = (c.contagem || "Data indisponível").replace(/^\[|\]$/g, "");
-        linha(item, nota.charAt(0).toUpperCase() + nota.slice(1), /^contado\s+\d/i.test(nota) ? "count-note counted" : "count-note");
+        const data = /^contado\s+(\d{2}\/\d{2}\/\d{4})$/i.exec(nota);
+        metric(metrics, "Última contagem", data ? data[1] : nota.charAt(0).toUpperCase() + nota.slice(1), data ? "count-date" : "count-note");
       } else linha(item, "Item não cadastrado", "item-detail");
     }
   } else if (r.saldo_anterior !== undefined) {
     const metrics = grupo(item, "metrics");
     metric(metrics, "Saldo anterior", r.saldo_anterior + " un.");
     metric(metrics, "Saldo após ajuste", r.saldo_estimado + " un.", classeSaldo(r.saldo_estimado));
+  } else if (r.item_inativo) {
+    linha(item, "Item " + r.item_inativo + " está inativo.", "item-error");
   } else if (r.item_nao_cadastrado) {
     linha(item, "Item não cadastrado", "item-detail");
   } else if (ajuste) {
@@ -112,7 +123,7 @@ function mostrar(p, parent) {
     if (alvo !== undefined) metric(grupo(item, "metrics"), "Quantidade solicitada", alvo + " un.");
   }
   if (p.status === "INCERTO") linha(item, "Confira o ERP antes de reenviar o comando.", "item-detail");
-  if (p.detalhe && !["CONCLUIDA", "SEM_ALTERACAO"].includes(p.status)) linha(item, p.detalhe, "item-detail");
+  if (p.detalhe && !r.item_inativo && !["CONCLUIDA", "SEM_ALTERACAO"].includes(p.status)) linha(item, p.detalhe, status === " bad" ? "item-error" : "item-detail");
   if (p.criado_em) linha(item, new Date(p.criado_em).toLocaleString("pt-BR"), "item-time");
 }
 function mostrarUltimo(p) {
@@ -122,6 +133,7 @@ function mostrarUltimo(p) {
 }
 function limparForm() {
   el("formPanel").hidden = true;
+  el("menuOperacoes").hidden = false;
   el("consulta").classList.remove("selected");
   el("ajuste").classList.remove("selected");
   el("matriz").classList.remove("selected");
@@ -172,6 +184,7 @@ async function trocarAba(destino) {
   el("abaOperacoes").setAttribute("aria-current", registros ? "false" : "page");
   el("abaRegistros").setAttribute("aria-current", registros ? "page" : "false");
   aviso();
+  document.scrollingElement?.scrollTo(0, 0);
   if (registros) await historico();
 }
 async function acompanhar() {
@@ -226,10 +239,17 @@ async function entrar(chave, automatico = false) {
     if (!automatico || (e.status !== 401 && e.status !== 403)) aviso(e);
   } finally {
     el("senha").value = "";
+    exibirSenha(false);
     el("entrar").disabled = false;
     el("entrar").textContent = "Entrar";
   }
 }
+function exibirSenha(visivel) {
+  el("senha").type = visivel ? "text" : "password";
+  el("mostrarSenha").setAttribute("aria-pressed", String(visivel));
+  el("mostrarSenha").setAttribute("aria-label", visivel ? "Ocultar senha" : "Mostrar senha");
+}
+el("mostrarSenha").onclick = () => exibirSenha(el("senha").type === "password");
 el("loginForm").onsubmit = async e => {
   e.preventDefault();
   if (el("entrar").disabled) return;
@@ -239,7 +259,9 @@ function escolher(r) {
   if (pendente || enviando || confirmando || carregandoUltimo) return;
   if (rotina !== r || el("formPanel").hidden) limparForm();
   rotina = r;
+  el("menuOperacoes").hidden = true;
   el("formPanel").hidden = false;
+  el("pedidoForm").classList.toggle("matrix", r === "pedido_matriz");
   el("rotulo").textContent = r === "pedido_matriz" ? "Fazer pedido matriz" : r === "a" ? "Ajustar estoque" : "Consultar saldo";
   el("qtdLabel").textContent = r === "pedido_matriz" ? "Quantidade" : "Quantidade física contada";
   el("extras").hidden = el("adicionar").hidden = r !== "pedido_matriz";
@@ -264,7 +286,7 @@ el("adicionar").onclick = () => {
   };
   const codigo=make("Código", "[0-9]{1,12}", "numeric");
   const quantidade=make("Quantidade", "[0-9]{1,6}([.,][0-9]{1,3})?", "decimal");
-  const remover=document.createElement("button"); remover.type="button"; remover.className="text-button"; remover.textContent="Remover"; row.append(remover);
+  const remover=document.createElement("button"); remover.type="button"; remover.className="text-button"; remover.textContent="×"; remover.setAttribute("aria-label", "Remover produto"); row.append(remover);
   const item={codigo,quantidade,remover}; extras.push(item);
   remover.onclick=()=>{if(pendente || enviando || confirmando)return; extras=extras.filter(i=>i!==item); row.remove(); atualizarBotoes();};
   atualizarBotoes(); codigo.focus();
@@ -302,6 +324,7 @@ el("pedidoForm").onsubmit = async e => {
     limparForm();
     // Substitui a solicitação anterior somente após o servidor aceitar a nova.
     atualizarAcompanhamento(recebido);
+    el("atual").scrollIntoView?.({block:"nearest"});
     // Não bloqueia o próximo envio enquanto o ERP processa a fila.
     if (pedido) void acompanhar().catch(aviso);
   } catch (e) {
@@ -315,8 +338,15 @@ el("pedidoForm").onsubmit = async e => {
 
 el("abaOperacoes").onclick = () => trocarAba("operacoes").catch(aviso);
 el("abaRegistros").onclick = () => trocarAba("registros").catch(aviso);
-el("atualizarUltimo").onclick = () => carregarUltimo().catch(aviso);
-el("recarregar").onclick = () => historico().catch(aviso);
+async function atualizar(botao, buscar) {
+  if (botao.disabled) return;
+  botao.disabled = true;
+  botao.setAttribute("aria-busy","true");
+  try { aviso(); await buscar(); } catch (erro) { aviso(erro); }
+  finally { botao.disabled = false; botao.setAttribute("aria-busy","false"); }
+}
+el("atualizarUltimo").onclick = () => atualizar(el("atualizarUltimo"), carregarUltimo);
+el("recarregar").onclick = () => atualizar(el("recarregar"), historico);
 el("sair").onclick = async () => {
   if (confirmando || enviando) return;
   if ((pedido || pendente) && !await confirmarNaTela("Sair do aplicativo", "Há solicitação sem confirmação final. Sair não cancela a operação.", "Sair")) return;

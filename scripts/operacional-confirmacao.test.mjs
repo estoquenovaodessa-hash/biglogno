@@ -192,3 +192,32 @@ test("pedido matriz aceita múltiplos produtos em uma única solicitação",asyn
   assert.equal(pedidos[0].rotina,"pedido_matriz");
   assert.deepEqual(pedidos[0].itens,[{codigo:"46719",quantidade:"3"},{codigo:"52274",quantidade:"2"}]);
 });
+
+test("a senha volta a ficar oculta após entrar e o formulário fecha sem enviar",async()=>{
+  const {get,chamadas,submit}=await app();
+  assert.equal(get("senha").type,"password");
+  get("mostrarSenha").onclick();
+  assert.equal(get("senha").type,"text");
+  await get("loginForm").onsubmit(submit);
+  assert.equal(get("senha").type,"password");
+  assert.equal(get("senha").value,"");
+  for(const acao of ["consulta","ajuste","matriz"]){
+    get(acao).onclick();
+    assert.equal(get("menuOperacoes").hidden,true);
+    assert.equal(get("formPanel").hidden,false);
+    get("fecharForm").onclick();
+    assert.equal(get("menuOperacoes").hidden,false);
+    assert.equal(get("formPanel").hidden,true);
+  }
+  assert.equal(chamadas.some(c=>c.acao==="enviar"),false);
+});
+
+test("consulta mostra saldo e última contagem juntos e distingue ausência de indisponibilidade",async()=>{
+  for(const [contagem,esperado] of [["[contado 23/10/2026]","23/10/2026"],["[sem contagem]","Sem contagem"],[null,"Data indisponível"]]){
+    const {get,submit}=await app({rotina:"consulta_saldo",codigo:"46719",status:"CONCLUIDA",
+      resultado:{consultas:[{status:"CADASTRADO",saldo:3,contagem}]}});
+    await get("loginForm").onsubmit(submit);
+    const painel=get("resultado").children[0].children.find(n=>n.className==="metrics");
+    assert.deepEqual(painel.children.map(m=>m.children[1].textContent),["3 un.",esperado]);
+  }
+});

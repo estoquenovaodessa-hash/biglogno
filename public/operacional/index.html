@@ -2,79 +2,108 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f6f8fc">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b254e">
 <meta name="referrer" content="no-referrer">
 <title>BigLogNo Operacional</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="/icons/icon-192.png">
-<link rel="stylesheet" href="app.css?v=6">
-<script src="tema.js?v=1"></script>
-<script src="app.js?v=6" defer></script>
+<link rel="stylesheet" href="tipografia.css?v=1">
+<link rel="stylesheet" href="app.css?v=7">
+<script src="tema.js?v=2"></script>
+<script src="app.js?v=7" defer></script>
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="symbols">
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6M4.2 8.3A8.7 8.7 0 0 1 19 6.8l2 3.2M3 14l2 3.2a8.7 8.7 0 0 0 14.8-1.5"/></symbol>
+  <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.3"/><path d="m16 16 5 5"/></symbol>
+  <symbol id="clipboard" viewBox="0 0 24 24"><path d="M8 4.5H6A2 2 0 0 0 4 6.5V20a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-2"/><rect x="8" y="2" width="8" height="5" rx="2"/><path d="m8.5 14 2.5 2.5 5-5"/></symbol>
+  <symbol id="cart" viewBox="0 0 24 24"><path d="M2 3h3l2.4 11.5A2 2 0 0 0 9.3 16H18a2 2 0 0 0 2-1.5L22 7H6"/><circle cx="9" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M20 10c0 5.5-8 12-8 12S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+</svg>
 <header class="app-header">
   <div class="header-inner">
-    <div class="brand"><img src="/icons/icon-192.png" alt="" width="42" height="42"><div><strong>BigLogNo</strong><small>Operacional</small></div></div>
-    <div class="header-actions">
-    <button id="tema" class="theme-button" type="button" aria-label="Ativar modo escuro" aria-pressed="false" title="Ativar modo escuro">
-      <svg id="iconeLua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z"/></svg>
-      <svg id="iconeSol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
-      <span id="temaTexto">Escuro</span>
-    </button>
-    <button id="sair" class="icon-button" type="button" title="Sair do aplicativo" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m10-9h5a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-5"/></svg><span>Sair</span>
-    </button>
+    <div class="topbar">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 31 36" aria-hidden="true"><path fill="#ffb51c" stroke="none" d="M1 1h28v12l-4 5 4 4v13H14v-7h7v-6h-7v-7h7V8H9v27H1Z"/></svg>
+        <strong>BigLog<span>No</span></strong>
+      </div>
+      <div class="header-actions">
+        <button id="tema" class="theme-button" type="button" aria-label="Ativar modo escuro" aria-pressed="false">
+          <svg id="iconeLua" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z"/></svg>
+          <svg id="iconeSol" viewBox="0 0 24 24" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+          <span id="temaTexto" class="sr-only">Escuro</span>
+        </button>
+        <button id="sair" class="icon-button" type="button" title="Sair do aplicativo" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m6-13 5 5-5 5M9 12h12"/></svg>Sair
+        </button>
+      </div>
+    </div>
+    <div class="intro" id="intro">
+      <div class="welcome">
+        <h1 id="nome">Operacional</h1>
+        <p class="location"><svg aria-hidden="true"><use href="#pin"/></svg>Nova Odessa <span>·</span> Empresa 002</p>
+      </div>
+      <img class="cargo" src="carga.svg" width="230" height="198" alt="">
     </div>
   </div>
 </header>
 <main>
   <section id="login" class="login-card panel">
-    <p class="eyebrow">Acesso individual</p>
-    <h1>Entre para operar</h1>
-    <p class="muted">Use sua senha individual, gerada no cadastro de funcionários do BigLogNo.</p>
+    <h2>Entrar no BigLogNo</h2>
+    <p class="muted">Use a senha individual do seu cadastro de funcionário.</p>
     <form id="loginForm">
       <label for="senha">Senha do aplicativo</label>
-      <input id="senha" type="password" autocomplete="current-password" required placeholder="Cole a senha recebida">
+      <div class="password"><svg aria-hidden="true"><use href="#lock"/></svg>
+        <input id="senha" type="password" autocomplete="current-password" required placeholder="Digite sua senha">
+        <button type="button" id="mostrarSenha" aria-label="Mostrar senha" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="strike" d="m3 3 18 18"/></svg></button>
+      </div>
       <button id="entrar" class="primary" disabled>Verificando acesso…</button>
     </form>
   </section>
   <section id="operacoes" hidden>
-    <div class="intro"><div><p class="eyebrow">Nova Odessa · Empresa 002</p><h1 id="nome">Olá!</h1></div></div>
     <div id="telaOperacoes">
-      <div class="section-heading"><h2>Operações</h2><span>Autcom ERP</span></div>
-      <div class="actions">
-        <button id="consulta" class="tile" type="button" hidden>
-          <span class="tile-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
-          <b>Consultar saldo</b><small>Estoque e contagem</small>
-        </button>
-        <button id="ajuste" class="tile" type="button" hidden>
-          <span class="tile-icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="m9 14 2 2 4-4"/></svg></span>
-          <b>Ajustar estoque</b><small>Contagem física</small>
-        </button>
-        <button id="matriz" class="tile" type="button" hidden>
-          <span class="tile-icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 5h2l2 11h12l2-8H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span>
-          <b>Fazer pedido matriz</b><small>Pedido com vários produtos</small>
-        </button>
+      <div id="menuOperacoes">
+        <div class="section-heading"><h2>Operações</h2><span class="caption">Autcom ERP</span></div>
+        <div class="actions panel">
+          <button id="consulta" class="tile" type="button" hidden>
+            <span class="tile-icon blue"><svg aria-hidden="true"><use href="#search"/></svg></span>
+            <span><b>Consultar saldo</b><small>Saldo atual e última contagem</small></span>
+            <svg class="arrow" aria-hidden="true"><use href="#chevron"/></svg>
+          </button>
+          <button id="ajuste" class="tile" type="button" hidden>
+            <span class="tile-icon green"><svg aria-hidden="true"><use href="#clipboard"/></svg></span>
+            <span><b>Ajustar estoque</b><small>Informar a contagem física</small></span>
+            <svg class="arrow" aria-hidden="true"><use href="#chevron"/></svg>
+          </button>
+          <button id="matriz" class="tile" type="button" hidden>
+            <span class="tile-icon amber"><svg aria-hidden="true"><use href="#cart"/></svg></span>
+            <span><b>Fazer pedido matriz</b><small>Criar um pedido com vários itens</small></span>
+            <svg class="arrow" aria-hidden="true"><use href="#chevron"/></svg>
+          </button>
+        </div>
       </div>
-      <div id="formPanel" class="panel form-panel" hidden>
-        <div class="section-heading"><h2 id="rotulo"></h2><button id="fecharForm" class="text-button" type="button">Fechar</button></div>
-        <form id="pedidoForm">
-          <label for="codigo">Código do produto</label>
-          <input id="codigo" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required placeholder="Ex. 46719" autocomplete="off">
-          <div id="qtdBox" hidden><label id="qtdLabel" for="qtd">Quantidade física contada</label><input id="qtd" inputmode="decimal" pattern="[0-9]{1,6}([.,][0-9]{1,3})?" placeholder="0" autocomplete="off"></div>
+      <section id="formPanel" hidden>
+        <div class="section-heading"><h2 id="rotulo"></h2><button id="fecharForm" class="text-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>Fechar</button></div>
+        <form id="pedidoForm" class="panel">
+          <div class="fields">
+            <div><label for="codigo">Código do produto</label><input id="codigo" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" required placeholder="Ex. 46719" autocomplete="off"></div>
+            <div id="qtdBox" hidden><label id="qtdLabel" for="qtd">Quantidade física contada</label><input id="qtd" inputmode="decimal" pattern="[0-9]{1,6}([.,][0-9]{1,3})?" placeholder="0" autocomplete="off"></div>
+          </div>
           <div id="extras" hidden></div>
           <button id="adicionar" class="secondary" type="button" hidden>+ Adicionar código</button>
           <button class="primary" id="enviar">Enviar ao Autcom</button>
         </form>
-      </div>
-      <div class="section-heading last-heading"><h2>Última solicitação</h2><button id="atualizarUltimo" class="text-button" type="button">Atualizar</button></div>
+      </section>
+      <div class="section-heading last-heading"><h2>Última solicitação</h2><button id="atualizarUltimo" class="text-button" type="button"><svg aria-hidden="true"><use href="#refresh"/></svg>Atualizar</button></div>
       <div class="panel result-panel" id="atual">
         <div id="resultado" aria-live="polite"><p class="empty">Nenhuma solicitação realizada.</p></div>
       </div>
     </div>
     <section id="historicoPanel" hidden>
-      <div class="section-heading"><div><h2>Registros</h2><p class="muted history-subtitle">Seu histórico de operações</p></div><button id="recarregar" type="button" class="text-button">Atualizar</button></div>
+      <div class="section-heading"><h2>Registros</h2><button id="recarregar" type="button" class="text-button"><svg aria-hidden="true"><use href="#refresh"/></svg>Atualizar</button></div>
       <div id="historico" class="history-list"></div>
     </section>
   </section>
@@ -83,12 +112,10 @@
 <nav id="navegacao" class="bottom-nav" aria-label="Navegação do aplicativo" hidden>
   <div class="nav-inner">
     <button id="abaOperacoes" class="nav-button selected" type="button" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
-      Operações
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>Operações
     </button>
     <button id="abaRegistros" class="nav-button" type="button" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8m-8 4h8"/></svg>
-      Registros
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></svg>Registros
     </button>
   </div>
 </nav>

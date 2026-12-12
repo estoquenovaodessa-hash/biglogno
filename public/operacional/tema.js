@@ -1,6 +1,9 @@
 (() => {
   const chave = "biglogno-operacional-tema";
   const root = document.documentElement;
+  if (typeof navigator !== "undefined" && /Android.*\bwv\b/i.test(navigator.userAgent)) {
+    root.classList.add("android-webview");
+  }
   let tema = null;
   try { tema = localStorage.getItem(chave); } catch { /* armazenamento indisponível */ }
   if (tema !== "light" && tema !== "dark") {
@@ -18,7 +21,9 @@
     botao.title = acao;
     document.getElementById("temaTexto").textContent = escuro ? "Claro" : "Escuro";
     document.getElementById("iconeLua").hidden = escuro;
+    document.getElementById("iconeLua").toggleAttribute?.("hidden", escuro);
     document.getElementById("iconeSol").hidden = !escuro;
+    document.getElementById("iconeSol").toggleAttribute?.("hidden", !escuro);
   }
   // Aplica antes da primeira pintura; o botão é ligado quando o DOM estiver pronto.
   aplicar();
