@@ -39,37 +39,51 @@ h1,h2,.item-code,.metric-value { line-height:1.18; letter-spacing:-.035em; overf
 h1 { font-size:clamp(24px,6.7vw,31px) }
 h2 { font-size:clamp(18px,4.9vw,21px) }
 .muted,.empty,.caption,.item-type,.metric-label,.item-time,.count-note,.tile small { color:var(--muted) }
+/* Dois recortes da arte original de login do BigLog (1672 × 941). */
 .app-header {
-  color:white; padding-top:var(--safe-top); overflow:hidden; position:relative;
-  background:radial-gradient(ellipse at 87% 90%,#1d58ac 0%,transparent 59%),linear-gradient(119deg,#091f44,#103768);
-}
-.app-header::after {
-  content:""; position:absolute; inset:15% 0 0; pointer-events:none;
-  background:repeating-linear-gradient(25deg,transparent 0 28px,#98caff25 29px,transparent 30px),
-             repeating-linear-gradient(-25deg,transparent 0 28px,#98caff25 29px,transparent 30px);
-  -webkit-mask-image:radial-gradient(ellipse 55% 80% at 87% 89%,#000,transparent);
-  mask-image:radial-gradient(ellipse 55% 80% at 87% 89%,#000,transparent);
+  --art:url("/images/biglog-login-approved.avif");
+  color:#fff; overflow:hidden; position:relative; padding-top:var(--safe-top);
+  background:radial-gradient(ellipse at 10% 30%,#002464 8%,#002b73 52%,#003383 100%);
 }
 .header-inner,main,.nav-inner { max-width:var(--width); margin:auto; padding-inline:var(--gutter); position:relative }
-.header-inner { z-index:1 }
-.topbar,.brand,.header-actions,.header-actions button,.intro,.location,.section-heading,.text-button,.nav-inner,.nav-button,.status,.item-head,.tile { display:flex; align-items:center }
-.topbar,.intro,.section-heading,.item-head { justify-content:space-between }
-.topbar { min-height:65px; gap:10px; padding-top:6px }
-.brand { gap:9px; letter-spacing:-.9px; font-size:22px }
-.brand span { color:#ffbe37 }
-.logo { width:25px; height:30px }
+.header-inner { display:grid; gap:10px; padding-block:11px; grid-template-columns:65% }
+.header-actions,.header-actions button,.location,.section-heading,.text-button,.nav-inner,.nav-button,.status,.item-head,.tile { display:flex; align-items:center }
+.section-heading,.item-head { justify-content:space-between }
+.brand {
+  width:max-content; text-align:center; font-size:clamp(9px,2.42vw,11px); letter-spacing:.12em; font-weight:700; text-transform:uppercase; color:#c6dfff;
+}
+.wordmark {
+  display:block; margin-bottom:2px;
+  aspect-ratio:286/83; width:clamp(140px,41vw,188px);
+  background:var(--art) 19.84% 17.39% / 272.73% auto no-repeat;
+  -webkit-mask-image:linear-gradient(transparent,#000 5% 94%,transparent);
+  mask-image:linear-gradient(transparent,#000 5% 94%,transparent);
+}
+.mascot {
+  position:absolute; bottom:0; right:0; height:min(100%,52vw,224px); aspect-ratio:384/439;
+  pointer-events:none;
+}
+.mascot::before,.mascot::after { content:""; position:absolute }
+.mascot::before {
+  inset:-70% -100% 0 0;
+  background:#fea700;
+  clip-path:polygon(56% 0,100% 0,50% 82%,33% 42%);
+}
+.mascot::after {
+  inset:0;
+  background:var(--art) right bottom / auto 100% no-repeat;
+  clip-path:polygon(24% 0,100% 0,100% 100%,0 100%,24% 60%);
+}
 .header-actions { gap:8px }
 .header-actions button { min-height:42px; min-width:42px; color:#f8fbff; justify-content:center; background:#ffffff10; border:1px solid #ffffff26; border-radius:24px; font-size:13px; font-weight:bold; gap:6px }
 .header-actions button:active { background:#ffffff30 }
 .header-actions svg { width:19px; height:19px }
 .icon-button { padding:0 14px }
 .icon-button svg { width:17px }
-.intro { min-height:108px; padding:14px 0 24px; gap:4px; position:relative }
-.welcome { position:relative; z-index:1; min-width:0; width:70% }
-.location { flex-wrap:wrap; column-gap:5px; margin-top:8px; font-size:13px; color:#daebff }
+.intro { min-width:0; position:relative; z-index:1 }
+.location { flex-wrap:wrap; column-gap:5px; margin-top:5px; font-size:13px; color:#daebff }
 .location svg { height:16px; width:16px; color:#ffbf3b }
 .location span { margin:0 1px }
-.cargo { width:clamp(114px,32vw,160px); height:auto; position:absolute; right:-3%; bottom:10px; filter:drop-shadow(0 7px 8px #08204750) }
 main { padding-top:9px; padding-bottom:calc(104px + var(--safe-bottom)) }
 .section-heading { min-height:44px; gap:8px; margin:0 1px 6px }
 .caption { font-size:12px; font-weight:700; letter-spacing:.01em }
@@ -162,10 +176,8 @@ form>.primary { margin-top:18px }
   .primary:hover { filter:brightness(1.07) }
 }
 @media (max-width:365px) {
-  .welcome { width:69% }
   h1 { font-size:clamp(21px,7vw,24px) }
   .location { font-size:11px; column-gap:3px }
-  .cargo { width:32vw }
   .tile { padding:12px; gap:11px; min-height:74px }
   .tile:not([hidden]) ~ .tile::before { left:65px }
   .tile small { font-size:12px }
@@ -176,26 +188,21 @@ form>.primary { margin-top:18px }
   .metric+.metric { padding-left:9px }
 }
 @media (min-width:500px) {
-  .topbar { min-height:76px }
-  .intro { min-height:148px }
-  .cargo { right:0; bottom:14px }
+  .header-inner { gap:13px; padding-block:15px }
   .tile { min-height:88px; padding-inline:22px; gap:18px }
   .tile:not([hidden]) ~ .tile::before { left:86px }
   .fields { grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); align-items:end }
   .panel:not(.actions) { padding:22px }
 }
 @media (max-height:780px) and (max-width:499px) {
-  .topbar { min-height:56px }
-  .intro { min-height:90px; padding:11px 0 17px }
-  .cargo { width:min(29vw,102px); bottom:5px }
+  .header-inner { gap:8px; padding-block:8px }
+  .wordmark { width:140px }
   .tile { min-height:66px; padding-block:10px }
   .last-heading { margin-top:7px }
   .nav-button { min-height:62px }
   .section-heading { margin-bottom:3px }
 }
 @media (max-height:520px) {
-  .intro { min-height:85px; padding:6px 0 16px }
-  .cargo { width:95px; right:0 }
   .bottom-nav { position:static }
   main { padding-bottom:24px }
 }

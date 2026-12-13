@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="stylesheet" href="tipografia.css?v=1">
-<link rel="stylesheet" href="app.css?v=7">
+<link rel="stylesheet" href="app.css?v=8">
 <script src="tema.js?v=2"></script>
 <script src="app.js?v=7" defer></script>
 </head>
@@ -25,29 +25,22 @@
 </svg>
 <header class="app-header">
   <div class="header-inner">
-    <div class="topbar">
-      <div class="brand">
-        <svg class="logo" viewBox="0 0 31 36" aria-hidden="true"><path fill="#ffb51c" stroke="none" d="M1 1h28v12l-4 5 4 4v13H14v-7h7v-6h-7v-7h7V8H9v27H1Z"/></svg>
-        <strong>BigLog<span>No</span></strong>
-      </div>
-      <div class="header-actions">
-        <button id="tema" class="theme-button" type="button" aria-label="Ativar modo escuro" aria-pressed="false">
-          <svg id="iconeLua" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z"/></svg>
-          <svg id="iconeSol" viewBox="0 0 24 24" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
-          <span id="temaTexto" class="sr-only">Escuro</span>
-        </button>
-        <button id="sair" class="icon-button" type="button" title="Sair do aplicativo" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m6-13 5 5-5 5M9 12h12"/></svg>Sair
-        </button>
-      </div>
-    </div>
+    <div class="brand"><span class="wordmark" role="img" aria-label="BigLog"></span><span>Bignotto Ferramentas</span></div>
     <div class="intro" id="intro">
-      <div class="welcome">
-        <h1 id="nome">Operacional</h1>
-        <p class="location"><svg aria-hidden="true"><use href="#pin"/></svg>Nova Odessa <span>·</span> Empresa 002</p>
-      </div>
-      <img class="cargo" src="carga.svg" width="230" height="198" alt="">
+      <h1 id="nome">Operacional</h1>
+      <p class="location"><svg aria-hidden="true"><use href="#pin"/></svg>Nova Odessa <span>·</span> Empresa 002</p>
     </div>
+    <div class="header-actions">
+      <button id="tema" class="theme-button" type="button" aria-label="Ativar modo escuro" aria-pressed="false">
+        <svg id="iconeLua" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 14.2A9 9 0 0 1 9.8 3.2a9 9 0 1 0 11 11Z"/></svg>
+        <svg id="iconeSol" viewBox="0 0 24 24" aria-hidden="true" hidden><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        <span id="temaTexto" class="sr-only">Escuro</span>
+      </button>
+      <button id="sair" class="icon-button" type="button" title="Sair do aplicativo" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m6-13 5 5-5 5M9 12h12"/></svg>Sair
+      </button>
+    </div>
+    <div class="mascot" role="img" aria-label="Mascote da Bignotto"></div>
   </div>
 </header>
 <main>
