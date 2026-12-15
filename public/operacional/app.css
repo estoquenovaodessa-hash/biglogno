@@ -128,6 +128,10 @@ main { padding-top:9px; padding-bottom:calc(104px + var(--safe-bottom)) }
 .count-note { font-size:13px; line-height:1.35; letter-spacing:0 }
 .item-time { font-size:12px; font-variant-numeric:tabular-nums }
 .item-detail { font-size:14px }
+.product-name { font-size:15px; font-weight:600; line-height:1.4; overflow-wrap:anywhere }
+.product-place { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:14px }
+.product-address { padding:3px 10px; border-radius:7px; color:var(--blue); background:var(--blue-bg);
+  font-size:16px; font-weight:700; letter-spacing:.02em; max-width:100%; overflow-wrap:anywhere }
 .order-list { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:7px; align-items:center; font-size:14px; font-variant-numeric:tabular-nums }
 .order-list :nth-child(even) { text-align:right; font-weight:bold }
 .history-list { display:grid; gap:13px }

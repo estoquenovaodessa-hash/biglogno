@@ -103,6 +103,16 @@ function mostrar(p, parent) {
   } else if (Array.isArray(r.consultas)) {
     for (const c of r.consultas) {
       if (c.status === "CADASTRADO") {
+        if (direitos.autcomSaldo && p.rotina === "consulta_saldo") {
+          const descricao = p.produto?.descricao?.trim();
+          const endereco = p.produto?.endereco?.trim();
+          linha(item, descricao || (p.produto ? "Descrição não cadastrada" : "Descrição indisponível"),
+                descricao ? "product-name" : "product-name muted");
+          const local = grupo(item, "product-place");
+          linha(local, "Endereço", "muted");
+          linha(local, endereco || (p.produto ? "Não cadastrado" : "Indisponível"),
+                endereco ? "product-address" : "muted");
+        }
         const metrics = grupo(item, "metrics");
         metric(metrics, "Saldo no ERP", c.saldo + " un.", classeSaldo(c.saldo));
         const nota = (c.contagem || "Data indisponível").replace(/^\[|\]$/g, "");

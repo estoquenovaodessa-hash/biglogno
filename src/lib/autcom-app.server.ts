@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { employeeListSchema, effectiveEmployeePermissions } from "./employees";
 import { criarSessaoApp, limparSessaoApp, lerSessaoApp, sessaoAppValida } from "./autcom-app-session.server";
+import { completarSaldos } from "./autcom-app-produtos.server";
 import { autenticarBot } from "./consulta-zona-segura.server";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
@@ -131,7 +132,14 @@ export async function responderApp(request:Request) {
       if(body.acao==="pedido") q=q.eq("id",uuid.parse(body.id));
       const {data,error}=await q.order("criado_em",{ascending:false}).order("id",{ascending:false}).limit(body.acao==="historico"?50:1);
       if(error) throw error;
-      return resposta({pedidos:data});
+      if (!direitos.autcomSaldo) return resposta({pedidos:data});
+      const lista = await completarSaldos(data ?? [], async codigos => {
+        const {data: produtos, error: falha} = await db.rpc("autcom_app_produtos", {p_codigos: codigos})
+          .abortSignal(AbortSignal.timeout(3000));
+        if (falha) throw falha;
+        return produtos ?? [];
+      });
+      return resposta({pedidos:lista});
     }
     return resposta({erro:"Operação inválida"},400);
   } catch(e) { return resposta({erro:e instanceof z.ZodError || e instanceof SyntaxError?"Dados inválidos":"Serviço indisponível"},e instanceof z.ZodError || e instanceof SyntaxError?422:503); }

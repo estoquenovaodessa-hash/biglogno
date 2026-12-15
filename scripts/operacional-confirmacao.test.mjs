@@ -221,3 +221,16 @@ test("consulta mostra saldo e última contagem juntos e distingue ausência de i
     assert.deepEqual(painel.children.map(m=>m.children[1].textContent),["3 un.",esperado]);
   }
 });
+
+test("saldo mostra os quatro campos no último pedido e em Registros, sem HTML", async () => {
+  const {get,submit}=await app({rotina:"consulta_saldo",codigo:"46719",status:"CONCLUIDA",
+    produto:{descricao:"CONTATOR <A>",endereco:"AR09F3"},
+    resultado:{consultas:[{status:"CADASTRADO",saldo:"0",contagem:"contado 23/10/2026"}]}});
+  await get("loginForm").onsubmit(submit);
+  await get("abaRegistros").onclick();
+  const textos = n => [n.textContent,...n.children.flatMap(textos)];
+  for (const id of ["resultado","historico"]) {
+    const valores=textos(get(id));
+    for (const t of ["CONTATOR <A>","AR09F3","0 un.","23/10/2026"]) assert.ok(valores.includes(t), t);
+  }
+});
