@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Moon,
   Sun,
@@ -17,6 +17,7 @@ import {
   BarChart3,
   ChartColumnIncreasing,
   UsersRound,
+  ContactRound,
   Route as RouteIcon,
   ShieldCheck,
   History,
@@ -77,6 +78,8 @@ import { cn } from "@/lib/utils";
 import logo from "@/assets/bignotto-logo.png.asset.json";
 import symbol from "@/assets/bignotto-symbol.png.asset.json";
 
+const People = lazy(() => import("@/components/people/People"));
+
 export const Route = createFileRoute("/")({
   // Painel privado: carregamento da interface no navegador (reduz CPU do Worker).
   ssr: false,
@@ -116,11 +119,12 @@ const TABS = [
   { key: "Logística Reversa", icon: RotateCcw },
   { key: "Apuração Geral", icon: ChartColumnIncreasing },
   { key: "Cadastro de Funcionários", icon: UsersRound },
+  { key: "BigLogNo People", icon: ContactRound },
 ] as const;
 
 type TabKey = (typeof TABS)[number]["key"];
 
-// Seis páginas sob Estoque e seis opções principais, nesta ordem.
+// Seis páginas sob Estoque e as opções principais, nesta ordem.
 const ESTOQUE_SUBTABS = TABS.slice(0, 6);
 const MENU_PRINCIPAL = TABS.slice(6);
 type ViewMode = "mobile" | "desktop";
@@ -189,6 +193,8 @@ function OperationalApp({ role, onExit }: { role: AccessRole; onExit: () => void
         return role === "gestor" ? <LogisticaReversa /> : null;
       case "Apuração Geral":
         return role === "gestor" ? <ApuracaoGeral /> : null;
+      case "BigLogNo People":
+        return !employee ? <p>Selecione um perfil de gestão para abrir o People.</p> : role === "gestor" ? <Suspense fallback={<p>Carregando People…</p>}><People key={employee.id} manager={employee.id} /></Suspense> : null;
       case "Cadastro de Funcionários":
         return role === "gestor" ? <CadastroFuncionarios /> : null;
       case "Contagem":
@@ -213,6 +219,7 @@ function OperationalApp({ role, onExit }: { role: AccessRole; onExit: () => void
     "Logística Reversa",
     "Apuração Geral",
     "Cadastro de Funcionários",
+    "BigLogNo People",
     "Zona Segura",
     "Histórico",
   ].includes(tab);
