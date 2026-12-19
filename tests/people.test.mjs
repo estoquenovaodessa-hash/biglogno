@@ -1,0 +1,157 @@
+import { progressBySkill } from "../src/lib/people.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  canManage,
+  createEntry,
+  entrySchema,
+  checkBatch,
+  parseImport,
+  questionnaire,
+  summary,
+  trajectory,
+  saveSchema,
+} from "../src/lib/people.ts";
+
+const id = crypto.randomUUID(),
+  staff = [{ id, active: true }];
+const meet = {
+  ...createEntry("Reunião", id),
+  day: "2026-12-18",
+  sector: "Estoque",
+  draft: false,
+};
+test("exige sessão gestora e perfil gestor ativo", () => {
+  const actor = { active: true, role: "GESTOR" };
+  assert.ok(canManage("gestor", actor));
+  assert.ok(!canManage("operador", actor));
+  assert.ok(!canManage("gestor", { ...actor, active: false }));
+  assert.ok(!canManage("gestor", { ...actor, role: "OPERADOR" }));
+  assert.ok(!canManage("gestor"));
+});
+test("importação preserva a pergunta original e respostas em branco sem adivinhar identidades", () => {
+  const respostas = questionnaire(true);
+  assert.equal(respostas.length, 19);
+  const [old] = parseImport({
+    reunioes: [
+      {
+        colaborador: "A",
+        setor: "Estoque",
+        data: meet.day,
+        concluida: true,
+        respostas,
+      },
+    ],
+  });
+  assert.deepEqual(old.entry.answers, respostas);
+  assert.equal(old.entry.employee, "");
+  assert.ok(!entrySchema.safeParse(old.entry).success);
+  assert.ok(entrySchema.safeParse({ ...old.entry, employee: id }).success);
+  assert.throws(() => parseImport({ reunioes: [{ respostas: [] }] }));
+});
+test("backup v1 mantém a ordem dos cinco blocos de respostas", () => {
+  const [row] = parseImport({
+    version: 1,
+    records: [
+      {
+        name: "A",
+        sector: "Estoque",
+        date: meet.day,
+        done: false,
+        answers: { "4-3": "fim" },
+      },
+    ],
+  });
+  assert.equal(row.entry.answers[18].resposta, "fim");
+  assert.equal(row.entry.draft, true);
+});
+test("bloqueia duplicidade por pessoa e dia, inclusive no próprio lote, e perfis inativos", () => {
+  assert.ok(checkBatch([meet, meet], staff));
+  assert.ok(checkBatch([meet], staff, [meet]));
+  assert.ok(checkBatch([meet], [{ id, active: false }]));
+  assert.equal(checkBatch([meet], staff), "");
+  assert.ok(
+    !saveSchema.safeParse({
+      version: null,
+      manager: id,
+      entries: [meet, createEntry("Clima")],
+    }).success,
+  );
+});
+test("distingue conversa, acordo, rascunho, prazo vencido e retorno realizado", () => {
+  const row = { ...meet, action: "a", support: "b", due: "2027-01-10" };
+  const stats = summary(
+    [
+      meet,
+      row,
+      { ...row, draft: true },
+      { ...row, closed: true },
+      { ...row, due: "2027-01-11" },
+    ],
+    "2027-01-11",
+  );
+  assert.equal(stats.meetings.length, 4);
+  assert.equal(stats.agreed, 3);
+  assert.equal(stats.late.length, 1);
+  assert.equal(stats.tasks.length, 2);
+});
+test("plano só fecha com etapas e resultado", () => {
+  const p = {
+    ...createEntry("PDI", id),
+    title: "Teste",
+    notes: "Critério",
+    day: "2026-12-01",
+    due: "2026-12-20",
+    closed: true,
+    steps: [{ label: "Etapa", done: false }],
+  };
+  assert.ok(!entrySchema.safeParse(p).success);
+  p.steps[0].done = true;
+  assert.ok(!entrySchema.safeParse(p).success);
+  assert.ok(entrySchema.safeParse({ ...p, result: "Verificado" }).success);
+  assert.ok(
+    !entrySchema.safeParse({ ...p, closed: false, due: "2026-11-01" }).success,
+  );
+});
+test("avaliação requer evidência e só compara a mesma pessoa e competência", () => {
+  const a = {
+    ...createEntry("Avaliação", id),
+    title: "Teste",
+    skill: "Autcom",
+    score: 3,
+    day: "2026-12-01",
+  };
+  assert.ok(!entrySchema.safeParse(a).success);
+  assert.ok(entrySchema.safeParse({ ...a, notes: "Evidência" }).success);
+  assert.deepEqual(
+    trajectory(
+      [
+        a,
+        { ...a, employee: "outro" },
+        { ...a, skill: "Estoque" },
+        { ...a, score: 4, day: "2026-12-02" },
+      ],
+      id,
+      "Autcom",
+    ).map((r) => r.score),
+    [4, 3],
+  );
+});
+test("diário do líder fica sem vínculo individual e admite somente um registro por data", () => {
+  const v = { ...createEntry("Diário", id), notes: "Reflexão de teste" };
+  assert.equal(v.employee, "");
+  assert.ok(entrySchema.safeParse(v).success);
+  assert.ok(checkBatch([v], staff, [{ ...v, id: crypto.randomUUID() }]));
+});
+test("evolução não mistura pessoas nem conta reavaliação no mesmo dia", () => {
+  const a = {
+    ...createEntry("Avaliação", id),
+    skill: "Autcom",
+    score: 2,
+    day: "2026-12-01",
+  };
+  const b = { ...a, score: 4, day: "2026-12-15" };
+  assert.deepEqual(progressBySkill([a, b, b, { ...b, employee: "outro" }]), [
+    { skill: "Autcom", up: 1, steady: 0, down: 0, total: 1 },
+  ]);
+});
