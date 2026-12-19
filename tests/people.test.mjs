@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   canManage,
+  peopleRoster,
+  visibleInPeople,
   createEntry,
   entrySchema,
   checkBatch,
@@ -172,4 +174,68 @@ test("os limites da senha valem também para espaços e caracteres multibyte", (
   assert.ok(passwordIssue("é".repeat(37)));
   assert.ok(passwordIssue("palavra de teste\0mais"));
   assert.equal(passwordIssue("uma frase de teste"), "");
+});
+
+test("People separa liderança e vendas da logística sem alterar o cadastro", () => {
+  const member = (job, badge) => ({
+    id: crypto.randomUUID(),
+    name: "Teste",
+    job,
+    badge,
+    active: true,
+  });
+  const leader = member("Analista de Logística", "GESTOR");
+  const team = [
+    member("Assistente de Logistica", "AUXILIAR LOG"),
+    member("Estoquista"),
+    member("Conferente"),
+    member("Auxiliar de Expedição"),
+    member("Entregador", "ENTREGADOR"),
+    member("Entregador"),
+  ];
+  const outside = [
+    leader,
+    member("VENDEDOR"),
+    member("vendedora interna"),
+    member("Comercial", "VENDEDOR"),
+    member("Televendas"),
+    member("Tele Vendas"),
+    member("Gerente de loja", "GESTOR"),
+    member("diretor"),
+    member("Diretora comercial"),
+    member("Gerente", "AUXILIAR LOG"),
+  ];
+  const source = [...team, ...outside];
+  const original = structuredClone(source);
+  const roster = peopleRoster(source, leader.id);
+  assert.deepEqual(
+    roster.map((p) => p.id),
+    team.map((p) => p.id),
+  );
+  assert.deepEqual(source, original);
+  for (const p of outside)
+    assert.ok(checkBatch([{ ...meet, employee: p.id }], roster));
+  assert.equal(
+    checkBatch(
+      team.map((p) => ({ ...meet, employee: p.id })),
+      roster,
+    ),
+    "",
+  );
+});
+test("os indicadores só recebem reuniões da equipe e preservam o diário e os planos de liderança", () => {
+  const entries = [
+    meet,
+    { ...meet, employee: crypto.randomUUID() },
+    createEntry("Diário"),
+    createEntry("Liderança"),
+    createEntry("Clima"),
+  ];
+  const members = new Set([id]);
+  const visible = entries.filter((e) => visibleInPeople(e, members));
+  assert.deepEqual(
+    visible.map((e) => e.kind),
+    ["Reunião", "Diário", "Liderança", "Clima"],
+  );
+  assert.equal(summary(visible).covered, 1);
 });

@@ -136,6 +136,7 @@ function Unlocked({
       close={close}
       key={query.dataUpdatedAt}
       manager={manager}
+      managerName={query.data.managerName}
       staff={query.data.staff}
       initial={query.data.records}
       reload={() => void query.refetch()}
@@ -146,11 +147,13 @@ function Workspace({
   ticket,
   close,
   manager,
+  managerName,
   staff,
   initial,
   reload,
 }: {
   manager: string;
+  managerName: string;
   staff: Person[];
   initial: Saved[];
   ticket: string;
@@ -313,7 +316,7 @@ function Workspace({
   const dashboard = section === "Visão geral";
   const matrix = section === "Competências" || (section === "Equipe" && id);
   const teamView = section === "Minha liderança" || section === "Clima";
-  const active = people.filter((p) => p.active && p.id !== manager);
+  const active = people.filter((p) => p.active);
   const options = dashboard || section === "Equipe" ? kinds : group[section];
   const headers: Record<Section, string> = {
     "Visão geral": "Atividade recente",
@@ -347,7 +350,7 @@ function Workspace({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <LockKeyhole className="size-4" />
-          Histórico do perfil de gestão · {person(manager)?.name}
+          Histórico do perfil de gestão · {managerName}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" onClick={close}>
@@ -578,6 +581,10 @@ function Workspace({
       )}
       {section === "Equipe" && !id && (
         <div className={panel}>
+          <p className="mb-3 font-semibold">
+            Equipe de logística · {active.length}{" "}
+            {active.length === 1 ? "integrante ativo" : "integrantes ativos"}
+          </p>
           <Input
             type="search"
             placeholder="Buscar por nome ou função"

@@ -7,6 +7,8 @@ import { employeeListSchema } from "./employees";
 import {
   canManage,
   checkBatch,
+  peopleRoster,
+  visibleInPeople,
   recordId,
   entrySchema,
   type saveSchema,
@@ -24,25 +26,21 @@ async function context() {
     .eq("key", "employees")
     .single();
   const parsed = employeeListSchema.safeParse(data?.value);
-  if (
-    error ||
-    !parsed.success ||
-    !canManage(
-      role,
-      parsed.data.find((p) => p.id === id),
-    )
-  )
+  const profile = parsed.data?.find((p) => p.id === id);
+  if (error || !parsed.success || !profile || !canManage(role, profile))
     throw new Error("Perfil de gestão indisponível.");
-  const staff = parsed.data.map(({ id, name, job, active }) => ({
-    id,
-    name,
-    job,
-    active,
-  }));
-  return { staff, manager: id, prefix: "people:v1:" + id + ":" };
+  const staff = peopleRoster(parsed.data, id);
+  return {
+    staff,
+    manager: id,
+    managerName: profile.name,
+    prefix: "people:v1:" + id + ":",
+  };
 }
 export async function readPeople(ticket: string) {
-  const { staff, manager, prefix } = await protectedContext(ticket);
+  const { staff, manager, managerName, prefix } =
+    await protectedContext(ticket);
+  const members = new Set(staff.map((p) => p.id));
   const records: Saved[] = [];
   // Keyset pagination also works with server-side row limits below the requested page size.
   let after = prefix;
@@ -60,11 +58,12 @@ export async function readPeople(ticket: string) {
       const parsed = entrySchema.safeParse(row.value);
       if (!parsed.success || prefix + recordId(parsed.data) !== row.key)
         throw new Error("Registro inconsistente no histórico.");
+      if (!visibleInPeople(parsed.data, members)) continue;
       records.push({ entry: parsed.data, version: row.updated_at });
     }
     after = data[data.length - 1].key;
   }
-  return { staff, manager, records };
+  return { staff, manager, managerName, records };
 }
 export async function savePeople(
   input: z.infer<typeof saveSchema>,
