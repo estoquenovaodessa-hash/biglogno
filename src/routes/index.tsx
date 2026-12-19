@@ -78,6 +78,7 @@ import { cn } from "@/lib/utils";
 import logo from "@/assets/bignotto-logo.png.asset.json";
 import symbol from "@/assets/bignotto-symbol.png.asset.json";
 
+const ImpactoContagens = lazy(() => import("@/components/ImpactoContagens"));
 const People = lazy(() => import("@/components/people/People"));
 
 export const Route = createFileRoute("/")({
@@ -110,6 +111,7 @@ const TABS = [
   { key: "Análises e Operações", icon: ChartNoAxesCombined },
   { key: "Roteiro de Apuração", icon: RouteIcon },
   { key: "Zona Segura", icon: ShieldCheck },
+  { key: "Impacto das Contagens", icon: BarChart3 },
   { key: "Endereçamento", icon: LocateFixed },
   { key: "Histórico", icon: CalendarClock },
   { key: "Contagem", icon: ScanLine },
@@ -124,9 +126,9 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]["key"];
 
-// Seis páginas sob Estoque e as opções principais, nesta ordem.
-const ESTOQUE_SUBTABS = TABS.slice(0, 6);
-const MENU_PRINCIPAL = TABS.slice(6);
+// Sete páginas sob Estoque e as opções principais, nesta ordem.
+const ESTOQUE_SUBTABS = TABS.slice(0, 7);
+const MENU_PRINCIPAL = TABS.slice(7);
 type ViewMode = "mobile" | "desktop";
 
 const VIEW_MODE_KEY = "monitor-abc-view-mode";
@@ -203,6 +205,8 @@ function OperationalApp({ role, onExit }: { role: AccessRole; onExit: () => void
         return <Roteiro />;
       case "Zona Segura":
         return <ZonaSegura />;
+      case "Impacto das Contagens":
+        return role === "gestor" && ready ? <Suspense fallback={<p>Carregando indicadores…</p>}><ImpactoContagens /></Suspense> : null;
       case "Endereçamento":
         return <Enderecamento />;
       case "Histórico":
@@ -221,6 +225,7 @@ function OperationalApp({ role, onExit }: { role: AccessRole; onExit: () => void
     "Cadastro de Funcionários",
     "BigLogNo People",
     "Zona Segura",
+    "Impacto das Contagens",
     "Histórico",
   ].includes(tab);
 
