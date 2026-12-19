@@ -186,6 +186,27 @@ export const entrySchema = base.superRefine((v, c) => {
 });
 export type Entry = z.infer<typeof base>;
 export type Person = { id: string; name: string; job: string; active: boolean };
+// Vinculação ao People é independente da permissão para acessar a BigLogNo.
+// Cadastros antigos podem não ter emblema. Não use o emblema visual padrão.
+export function peopleRoster(
+  employees: (Person & { badge?: string })[],
+  managerId: string,
+): Person[] {
+  const excluded =
+    /\b(?:vendedor(?:a|es|as)?|tele\s*vendas?|vendas|gerentes?|diretor(?:a|es|as)?|diretoria)\b/;
+  return employees
+    .filter((p) => {
+      if (p.id === managerId || p.badge === "VENDEDOR") return false;
+      const title = p.job.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+      return !excluded.test(title);
+    })
+    .map(({ id, name, job, active }) => ({ id, name, job, active }));
+}
+
+export function visibleInPeople(entry: Entry, members: ReadonlySet<string>) {
+  return isTeam(entry.kind) || members.has(entry.employee);
+}
+
 export type Saved = { entry: Entry; version: string };
 export function createEntry(kind: Kind, employee = ""): Entry {
   return {
