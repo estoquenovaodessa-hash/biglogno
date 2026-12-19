@@ -73,7 +73,7 @@ export const selectEmployee = createServerFn({ method: "POST" })
     const selected = list.find(e => e.id === data.id && e.active && (role === "operador" || e.role === "GESTOR"));
     if (!selected) throw new Error("Perfil indisponível para este tipo de acesso.");
     const session = await accessSession();
-    await session.update({ ...session.data, employeeId: selected.id });
+    await session.update({ ...session.data, employeeId: selected.id, people: undefined });
     return selected;
   });
 
@@ -81,7 +81,7 @@ export const clearSelectedEmployee = createServerFn({ method: "POST" }).handler(
   const { requireAccess, accessSession } = await import("./access.server");
   await requireAccess();
   const session = await accessSession();
-  await session.update({ ...session.data, employeeId: undefined });
+  await session.update({ ...session.data, employeeId: undefined, people: undefined });
   return { ok: true };
 });
 

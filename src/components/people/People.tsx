@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { PeopleGate } from "./PeopleGate";
+import { lifetime } from "@/lib/people-access";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -27,7 +29,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { loadPeople, writePeople } from "@/lib/people.functions";
+import { loadPeople, writePeople, lockPeople } from "@/lib/people.functions";
 import {
   checkBatch,
   createEntry,
@@ -73,11 +75,39 @@ const group: Record<Section, Kind[]> = {
   Clima: ["Clima"],
 };
 export default function People({ manager }: { manager: string }) {
+  const [ticket, setTicket] = useState("");
+  const lock = useServerFn(lockPeople);
+  const close = () => {
+    setTicket("");
+    if (ticket) void lock({ data: { ticket } }).catch(() => {});
+  };
+  useEffect(() => {
+    if (!ticket) return;
+    const clear = () => setTicket("");
+    const timer = setTimeout(clear, lifetime - 1000);
+    window.addEventListener("pagehide", clear);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", clear);
+    };
+  }, [ticket]);
+  if (!ticket) return <PeopleGate manager={manager} onOpen={setTicket} />;
+  return <Unlocked manager={manager} ticket={ticket} close={close} />;
+}
+function Unlocked({
+  manager,
+  ticket,
+  close,
+}: {
+  manager: string;
+  ticket: string;
+  close: () => void;
+}) {
   const load = useServerFn(loadPeople);
   const query = useQuery({
     queryKey: ["people", manager],
     queryFn: async () => {
-      const result = await load();
+      const result = await load({ data: { ticket } });
       if (result.manager !== manager) throw Error();
       return result;
     },
@@ -93,12 +123,17 @@ export default function People({ manager }: { manager: string }) {
         <Button variant="outline" onClick={() => void query.refetch()}>
           Tentar novamente
         </Button>
+        <Button variant="outline" onClick={close}>
+          Voltar ao acesso
+        </Button>
       </div>
     );
   if (!query.data)
     return <p role="status">Carregando o histórico de desenvolvimento…</p>;
   return (
     <Workspace
+      ticket={ticket}
+      close={close}
       key={query.dataUpdatedAt}
       manager={manager}
       staff={query.data.staff}
@@ -107,7 +142,9 @@ export default function People({ manager }: { manager: string }) {
     />
   );
 }
-export function Workspace({
+function Workspace({
+  ticket,
+  close,
   manager,
   staff,
   initial,
@@ -116,6 +153,8 @@ export function Workspace({
   manager: string;
   staff: Person[];
   initial: Saved[];
+  ticket: string;
+  close: () => void;
   reload: () => void;
 }) {
   const write = useServerFn(writePeople);
@@ -182,7 +221,10 @@ export function Workspace({
     setError("");
     try {
       const result = await write({
-        data: { manager, version: current?.version ?? null, entries },
+        data: {
+          proof: { ticket },
+          change: { manager, version: current?.version ?? null, entries },
+        },
       });
       setRecords([
         ...result,
@@ -308,6 +350,10 @@ export function Workspace({
           Histórico do perfil de gestão · {person(manager)?.name}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={close}>
+            <LockKeyhole />
+            Bloquear
+          </Button>
           <Button
             variant="ghost"
             aria-label="Atualizar histórico"
@@ -790,9 +836,8 @@ export function Workspace({
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        O mês filtra pela data do registro. O acesso depende da credencial de
-        gestão e do perfil selecionado. Quem compartilha essa credencial pode
-        selecionar o mesmo perfil.
+        O mês filtra pela data do registro. O People exige perfil de gestão e
+        senha própria. Bloqueie o módulo ao se afastar.
       </p>
       <Dialog
         open={!!modal}
@@ -819,8 +864,8 @@ export function Workspace({
                   : ""}
           </DialogTitle>
           <DialogDescription>
-            Uso restrito à gestão. Quem possui a senha de gestor pode selecionar
-            este perfil. Registre apenas informações profissionais necessárias.
+            Uso restrito à gestão. Mantenha a senha do People em sigilo.
+            Registre apenas informações profissionais necessárias.
           </DialogDescription>
           {error && (
             <p

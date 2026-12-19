@@ -155,3 +155,21 @@ test("evolução não mistura pessoas nem conta reavaliação no mesmo dia", () 
     { skill: "Autcom", up: 1, steady: 0, down: 0, total: 1 },
   ]);
 });
+
+import { validGrant, passwordIssue } from "../src/lib/people-access.ts";
+test("a autorização do People exige perfil, ticket da abertura e prazo válido", () => {
+  const ticket = crypto.randomUUID();
+  const active = { ticket, manager: id, expires: 123 };
+  assert.ok(validGrant(active, id, ticket, 122));
+  assert.ok(!validGrant(undefined, id, ticket, 122));
+  assert.ok(!validGrant(active, crypto.randomUUID(), ticket, 122));
+  assert.ok(!validGrant(active, id, crypto.randomUUID(), 122));
+  assert.ok(!validGrant(active, id, ticket, 123));
+});
+test("os limites da senha valem também para espaços e caracteres multibyte", () => {
+  assert.ok(passwordIssue("curta"));
+  assert.ok(passwordIssue(" ".repeat(20)));
+  assert.ok(passwordIssue("é".repeat(37)));
+  assert.ok(passwordIssue("palavra de teste\0mais"));
+  assert.equal(passwordIssue("uma frase de teste"), "");
+});
