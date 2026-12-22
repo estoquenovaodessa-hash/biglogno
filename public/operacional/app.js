@@ -7,9 +7,9 @@ let extras = [];
 const labels = { NA_FILA: "Na fila", ENVIADO: "Aguardando ERP", EXECUTANDO: "Executando", CONCLUIDA: "Concluído", SEM_ALTERACAO: "Sem alteração", FALHA: "Falha", INCERTO: "Conferência necessária", CANCELADO: "Cancelado", CONFERIDO_MANUALMENTE: "Conferido manualmente" };
 const ativos = ["NA_FILA", "ENVIADO", "EXECUTANDO"];
 
-async function api(body, chave) {
+async function api(body, chave, signal) {
   const resposta = await fetch("/api/autcom-app", {
-    method: "POST", credentials: "same-origin",
+    method: "POST", signal, credentials: "same-origin",
     headers: { "Content-Type": "application/json", ...(chave && { Authorization: "Bearer " + chave }) },
     body: JSON.stringify(body), cache: "no-store"
   });
@@ -77,6 +77,81 @@ function classeSaldo(saldo) {
   const n = Number(String(saldo).replace(",", "."));
   return Number.isFinite(n) ? n > 0 ? "positive" : "zero" : "";
 }
+let validadeSinal = 0, verificando = false, rotinaSaude = null;
+function desenharSaude(dados, erro=false) {
+  const s=dados?.estado;
+  const fila={ativa:"Ativa",pausada:"Pausada",conferencia:"Conferir ERP",indisponivel:"Indisponível"};
+  const erp={logado:"Logado",login:"Em login",aguardando:"Aviso aberto",sem_resposta:"Sem resposta",ausente:"Não confirmado"};
+  const wa={conectado:"Conectado",conectando:"Conectando",qr:"Aguardando QR",desconectado:"Desconectado"};
+  const lista=el("servicos");
+  lista.replaceChildren();
+  const servico=(nome,valor,ok)=>{
+    const row=grupo(lista,"health-line");
+    for(const texto of [nome,valor]){
+      const span=document.createElement("span");
+      span.textContent=texto;
+      row.append(span);
+      if(ok && texto===valor) span.className="healthy";
+    }
+  };
+  servico("WhatsApp",wa[s?.whatsapp]||"Sem sinal",s?.whatsapp==="conectado");
+  servico("Autcom · 002",erp[s?.autcom]||"Sem sinal",s?.autcom==="logado");
+  servico("BigLogNo",s ? s.sincronizado ? "Sincronizado":"Pendente":"Sem sinal",s?.sincronizado);
+  servico("Fila de execução",fila[s?.fila]||"Sem sinal",s?.fila==="ativa");
+  const falhas=[];
+  if(s){
+    if(s.fila!=="ativa") falhas.push("Fila: "+fila[s.fila]);
+    if(s.autcom!=="logado") falhas.push("Autcom: "+erp[s.autcom]);
+    if(!s.sincronizado) falhas.push("BigLog pendente");
+    if(s.whatsapp!=="conectado") falhas.push("WhatsApp: "+wa[s.whatsapp]);
+  }
+  const ocupado=s?.ocupado || s?.pendentes>0;
+  const titulo=!s ? erro ? "Status indisponível" : "Bot sem sinal" :
+    falhas.length ? "Bot requer atenção" : ocupado ? "Bot em operação" : "Bot pronto para operar";
+  el("saude").setAttribute("data-tone", !s?"bad":falhas.length?"warn":"ok");
+  el("saudeTitulo").textContent=titulo;
+  el("saudeNota").textContent=!s ? erro?"Não foi possível consultar o BigLogNo":"Sem comunicação recente com o computador" :
+    falhas.length ? falhas.join(" · ") : ocupado ? s.pendentes+" na fila" : "WhatsApp, Autcom e BigLog conectados";
+  el("horaSinal").textContent=dados?.atualizado_em ? "Último sinal: "+new Date(dados.atualizado_em).toLocaleString("pt-BR") : "Sem sinal confirmado";
+}
+async function saude(){
+  if(verificando || el("operacoes").hidden || document.hidden) return;
+  verificando=true;
+  const inicio=Date.now();
+  try {
+    const r=await api({acao:"saude"},undefined,globalThis.AbortSignal?.timeout?.(8000));
+    validadeSinal=inicio+(Number(r.validade)||0);
+    desenharSaude(validadeSinal>Date.now()?r:{...r,estado:null});
+  } catch {
+    validadeSinal=0;
+    desenharSaude(null,true);
+  } finally { verificando=false; }
+}
+el("atualizarSaude").onclick=saude;
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden && !el("operacoes").hidden) {
+    if(Date.now()>=validadeSinal) desenharSaude(null);
+    void saude();
+  }
+});
+async function repetir(p,botao){
+  if(p.status!=="FALHA" || pendente || confirmando || enviando || carregandoUltimo || botao.disabled) return;
+  const resumo=p.rotina==="pedido_matriz"?JSON.parse(p.comando).map(i=>i.codigo+" · "+i.quantidade+" un.").join("\n"):
+    p.rotina==="a"?"Ajustar "+p.codigo+" para "+p.comando.split(/\s+a/i)[1]+" un.":"Consultar "+p.codigo;
+  if(!await confirmarNaTela("Tentar novamente?",resumo+"\nO bot vai fechar as telas reconhecidas da tentativa anterior e reiniciar a rotina.","Tentar novamente")) return;
+  botao.disabled=true;
+  enviando=true;
+  atualizarBotoes();
+  aviso();
+  try{
+    const novo=await api({acao:"repetir",id:p.id});
+    await trocarAba("operacoes");
+    atualizarAcompanhamento(novo);
+    el("atual").scrollIntoView?.({block:"nearest"});
+    if(pedido) void acompanhar().catch(aviso);
+  } catch(e) { aviso(e); botao.disabled=false; }
+  finally { enviando=false; atualizarBotoes(); }
+}
 function mostrar(p, parent) {
   const item = grupo(parent, "item");
   const head = grupo(item, "item-head");
@@ -135,6 +210,16 @@ function mostrar(p, parent) {
   if (p.status === "INCERTO") linha(item, "Confira o ERP antes de reenviar o comando.", "item-detail");
   if (p.detalhe && !r.item_inativo && !["CONCLUIDA", "SEM_ALTERACAO"].includes(p.status)) linha(item, p.detalhe, status === " bad" ? "item-error" : "item-detail");
   if (p.criado_em) linha(item, new Date(p.criado_em).toLocaleString("pt-BR"), "item-time");
+  const permitido=matriz?direitos.autcomPedidoMatriz:ajuste?direitos.autcomAjuste:direitos.autcomSaldo;
+  if (p.status==="FALHA" && p.id && permitido) {
+    if(p.repetido) linha(item,"Nova tentativa já solicitada.","item-time");
+    else {
+      const b=document.createElement("button");
+      b.type="button"; b.className="secondary retry"; b.textContent="Tentar novamente";
+      b.onclick=()=>repetir(p,b).catch(aviso);
+      item.append(b);
+    }
+  }
 }
 function mostrarUltimo(p) {
   el("resultado").replaceChildren();
@@ -243,6 +328,11 @@ async function entrar(chave, automatico = false) {
     el("matriz").hidden = !direitos.autcomPedidoMatriz;
     el("abaRegistros").hidden = !direitos.autcomHistorico;
     await trocarAba("operacoes");
+    void saude();
+    if(!rotinaSaude) rotinaSaude=setInterval(()=>{
+      if(validadeSinal && Date.now()>=validadeSinal) { validadeSinal=0; desenharSaude(null); }
+      void saude();
+    },12000);
     await carregarUltimo();
   } catch (e) {
     // Um aparelho ainda sem sessão abre normalmente a tela de login.
@@ -331,10 +421,13 @@ el("pedidoForm").onsubmit = async e => {
     const recebido = { ...r, rotina: pendente.rotina, codigo: pendente.codigo || pendente.itens?.[0]?.codigo, status: r.status || "NA_FILA" };
     pendente = null;
     el("enviar").textContent = "Enviar ao Autcom";
-    limparForm();
+    if (recebido.rotina==="a") {
+      el("codigo").value="";
+      el("qtd").value="";
+    } else limparForm();
     // Substitui a solicitação anterior somente após o servidor aceitar a nova.
     atualizarAcompanhamento(recebido);
-    el("atual").scrollIntoView?.({block:"nearest"});
+    if (recebido.rotina!=="a") el("atual").scrollIntoView?.({block:"nearest"});
     // Não bloqueia o próximo envio enquanto o ERP processa a fila.
     if (pedido) void acompanhar().catch(aviso);
   } catch (e) {
@@ -343,6 +436,7 @@ el("pedidoForm").onsubmit = async e => {
   } finally {
     enviando = false;
     atualizarBotoes();
+    if (!pendente && rotina==="a" && aba==="operacoes") el("codigo").focus();
   }
 };
 
