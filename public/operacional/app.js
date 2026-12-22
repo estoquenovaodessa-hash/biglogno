@@ -77,7 +77,6 @@ function classeSaldo(saldo) {
   const n = Number(String(saldo).replace(",", "."));
   return Number.isFinite(n) ? n > 0 ? "positive" : "zero" : "";
 }
-let validadeSinal = 0, verificando = false, rotinaSaude = null;
 function desenharSaude(dados, erro=false) {
   const s=dados?.estado;
   const fila={ativa:"Ativa",pausada:"Pausada",conferencia:"Conferir ERP",indisponivel:"Indisponível"};
@@ -114,26 +113,106 @@ function desenharSaude(dados, erro=false) {
     falhas.length ? falhas.join(" · ") : ocupado ? s.pendentes+" na fila" : "WhatsApp, Autcom e BigLog conectados";
   el("horaSinal").textContent=dados?.atualizado_em ? "Último sinal: "+new Date(dados.atualizado_em).toLocaleString("pt-BR") : "Sem sinal confirmado";
 }
-async function saude(){
-  if(verificando || el("operacoes").hidden || document.hidden) return;
-  verificando=true;
-  const inicio=Date.now();
-  try {
-    const r=await api({acao:"saude"},undefined,globalThis.AbortSignal?.timeout?.(8000));
-    validadeSinal=inicio+(Number(r.validade)||0);
-    desenharSaude(validadeSinal>Date.now()?r:{...r,estado:null});
-  } catch {
-    validadeSinal=0;
-    desenharSaude(null,true);
-  } finally { verificando=false; }
+let canalSaude, proximaLeitura, expirarSinal, ultimoInstante=0, ultimoSinal, validadeSinal=0;
+function pararSaude(){
+  clearTimeout(proximaLeitura);
+  canalSaude?.abort();
+  canalSaude=null;
 }
-el("atualizarSaude").onclick=saude;
-document.addEventListener("visibilitychange",()=>{
-  if(!document.hidden && !el("operacoes").hidden) {
-    if(Date.now()>=validadeSinal) desenharSaude(null);
-    void saude();
+function semSinal(erro=false){
+  clearTimeout(expirarSinal);
+  validadeSinal=0;
+  desenharSaude(ultimoSinal ? {...ultimoSinal,estado:null} : null,erro);
+}
+function receberSinal(dados){
+  const instante=Date.parse(dados.atualizado_em)||0;
+  // Uma foto atrasada ou repetida nunca renova um sinal antigo.
+  if(instante && instante<ultimoInstante) return;
+  const restante=Math.min(18000,Math.max(0,Number(dados.validade)||0));
+  const ate=Date.now()+restante;
+  validadeSinal=instante && instante===ultimoInstante && validadeSinal ? Math.min(ate,validadeSinal) : ate;
+  ultimoInstante=instante;
+  ultimoSinal=dados;
+  clearTimeout(expirarSinal);
+  if(!dados.estado || validadeSinal<=Date.now()) return semSinal();
+  desenharSaude(dados);
+  expirarSinal=setTimeout(()=>semSinal(),validadeSinal-Date.now());
+}
+
+async function saude(reservaAte=0){
+  pararSaude();
+  if(document.hidden || el("operacoes").hidden) return;
+  if(ultimoSinal && Date.now()>=validadeSinal) semSinal();
+  const controle=new AbortController();
+  canalSaude=controle;
+  const aoVivo=Date.now()>=reservaAte && typeof ReadableStream!=="undefined" && typeof TextDecoder!=="undefined";
+  let atraso=2000, alarme, leitor, reabrir=true;
+  controle.signal.addEventListener("abort",()=>clearTimeout(alarme),{once:true});
+  function prazo(ms){
+    clearTimeout(alarme);
+    alarme=setTimeout(()=>controle.abort(),ms);
   }
+  try{
+    prazo(5000);
+    if(!aoVivo){
+      const dados=await api({acao:"saude"},undefined,controle.signal);
+      if(canalSaude===controle) receberSinal(dados);
+      return;
+    }
+    const r=await fetch("/api/autcom-app",{method:"POST",credentials:"same-origin",cache:"no-store",
+      headers:{"Content-Type":"application/json",Accept:"text/event-stream"},
+      body:JSON.stringify({acao:"saude_ao_vivo"}),signal:controle.signal});
+    if(!r.ok) throw Object.assign(new Error("Sinal indisponível"),{status:r.status});
+    if(!r.body?.getReader || !r.headers.get("content-type")?.includes("text/event-stream")) throw new Error();
+    leitor=r.body.getReader();
+    const decoder=new TextDecoder();
+    let parcial="";
+    while(canalSaude===controle){
+      const {value,done}=await leitor.read();
+      if(done) throw new Error();
+      parcial+=decoder.decode(value,{stream:true});
+      const blocos=parcial.split("\n\n");
+      parcial=blocos.pop();
+      if(parcial.length>8192) throw new Error();
+      for(const bloco of blocos){
+        if(canalSaude!==controle) return;
+        if(!bloco.startsWith("data: ")) continue;
+        const dados=JSON.parse(bloco.slice(6));
+        if(dados.renovar){ atraso=0; return; }
+        receberSinal(dados);
+        prazo(10000);
+      }
+    }
+  }catch(e){
+    if(canalSaude!==controle) return;
+    if(e.status===401 || e.status===403){
+      semSinal(true);
+      reabrir=false;
+    }else if(aoVivo){
+      // Rede com buffering ou sem streaming: consulta curta até poder reconectar.
+      reservaAte=Date.now()+20000;
+      atraso=0;
+    }else{
+      semSinal(true);
+    }
+  }finally{
+    clearTimeout(alarme);
+    leitor?.cancel().catch(()=>{});
+    if(canalSaude===controle){
+      canalSaude=null;
+      if(reabrir && !document.hidden) proximaLeitura=setTimeout(()=>saude(reservaAte),atraso);
+    }
+  }
+}
+el("atualizarSaude").onclick=()=>saude();
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden) pararSaude();
+  else void saude();
 });
+globalThis.addEventListener?.("offline",()=>{
+  if(!el("operacoes").hidden){pararSaude();semSinal(true);}
+});
+globalThis.addEventListener?.("online",()=>saude());
 async function repetir(p,botao){
   if(p.status!=="FALHA" || pendente || confirmando || enviando || carregandoUltimo || botao.disabled) return;
   const resumo=p.rotina==="pedido_matriz"?JSON.parse(p.comando).map(i=>i.codigo+" · "+i.quantidade+" un.").join("\n"):
@@ -329,10 +408,6 @@ async function entrar(chave, automatico = false) {
     el("abaRegistros").hidden = !direitos.autcomHistorico;
     await trocarAba("operacoes");
     void saude();
-    if(!rotinaSaude) rotinaSaude=setInterval(()=>{
-      if(validadeSinal && Date.now()>=validadeSinal) { validadeSinal=0; desenharSaude(null); }
-      void saude();
-    },12000);
     await carregarUltimo();
   } catch (e) {
     // Um aparelho ainda sem sessão abre normalmente a tela de login.
@@ -456,6 +531,8 @@ el("sair").onclick = async () => {
   if ((pedido || pendente) && !await confirmarNaTela("Sair do aplicativo", "Há solicitação sem confirmação final. Sair não cancela a operação.", "Sair")) return;
   try {
     await api({ acao: "sair" });
+    pararSaude();
+    clearTimeout(expirarSinal);
     location.reload();
   } catch (e) { aviso(e); }
 };
