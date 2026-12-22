@@ -211,3 +211,22 @@ form>.primary { margin-top:18px }
   main { padding-bottom:24px }
 }
 @media (prefers-reduced-motion:reduce) { * { animation:none!important; transition:none!important } }
+
+.bot-health { --signal:var(--muted); margin-bottom:14px; border:1px solid var(--line); border-radius:16px; background:var(--surface); box-shadow:var(--shadow) }
+.bot-health[data-tone="ok"] { --signal:var(--green) }
+.bot-health[data-tone="warn"] { --signal:var(--amber) }
+.bot-health[data-tone="bad"] { --signal:var(--bad) }
+.bot-health summary { display:flex; align-items:center; gap:15px; cursor:pointer; padding:13px 16px 13px 20px; list-style:none }
+.bot-health summary::-webkit-details-marker { display:none }
+.bot-health .arrow { margin-left:auto; width:18px; height:18px; color:var(--muted); transition:transform .18s }
+.bot-health[open] .arrow { transform:rotate(90deg) }
+.pulse { width:10px; height:10px; border-radius:50%; flex:none; background:var(--signal); box-shadow:0 0 0 5px color-mix(in srgb,var(--signal) 13%,transparent) }
+.health-copy { display:grid; gap:2px; font-size:15px }
+.health-copy small,.health-foot { color:var(--muted); font-size:12px }
+.health-body { padding:0 16px 3px }
+.health-line,.health-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid var(--line) }
+.health-line { padding:10px 0; font-size:14px }
+.health-line span:last-child { color:var(--amber); font-weight:700; text-align:right }
+.health-line .healthy:last-child { color:var(--green) }
+.health-foot .text-button { font-size:13px }
+.item .retry { min-height:46px; background:var(--blue-bg); color:var(--blue); border:none }

@@ -30,6 +30,8 @@ async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false
         cookie=true;
         resp={nome:"Operador",direitos:{autcomSaldo:true,autcomAjuste:true,autcomHistorico:direitoHistorico,autcomPedidoMatriz:true}};
       }
+      if(body.acao==="repetir"){pedido={...ultimo,id:randomUUID()};resp={...pedido,status:"NA_FILA"};}
+      if(body.acao==="saude")resp={estado:{fila:"ativa",autcom:"logado",whatsapp:"conectado",sincronizado:true,ocupado:false,pendentes:0},validade:45000};
       if(body.acao==="sair"){cookie=false;resp={ok:true}}
       if(body.acao==="ultimo")resp={pedidos:ultimo?[ultimo]:[]};
       if(body.acao==="historico")resp={pedidos:ultimo?[ultimo]:[]};
@@ -102,7 +104,7 @@ test("a última solicitação permanece ao entrar e só é substituída após no
   get("aceitarConfirmacao").onclick(); await confirmar;
   assert.match(texto(get("resultado")),/46719/);
   assert.doesNotMatch(texto(get("resultado")),/15230/);
-  assert.equal(get("formPanel").hidden,true);
+  assert.equal(get("formPanel").hidden,false);
   await get("abaRegistros").onclick();
   assert.equal(get("telaOperacoes").hidden,true);
   assert.equal(get("historicoPanel").hidden,false);
@@ -157,9 +159,13 @@ test("primeiro login envia senha uma vez, demais chamadas usam sessão",async()=
 test("aceita três ajustes consecutivos mesmo com o primeiro executando e mantém o último",async()=>{
   const {get,chamadas,submit}=await app(null,true,false,"EXECUTANDO");
   await get("loginForm").onsubmit(submit);
+  get("ajuste").onclick();
   for (const codigo of ["46719","15230","52274"]) {
-    assert.equal(get("ajuste").disabled,false);
-    get("ajuste").onclick();
+    assert.equal(get("formPanel").hidden,false);
+    assert.equal(get("menuOperacoes").hidden,true);
+    assert.equal(get("codigo").value,"");
+    assert.equal(get("qtd").value,"");
+    assert.equal(get("enviar").disabled,false);
     get("codigo").value=codigo; get("qtd").value="3";
     const confirmar=get("pedidoForm").onsubmit(submit);
     get("aceitarConfirmacao").onclick(); await confirmar;
@@ -232,5 +238,32 @@ test("saldo mostra os quatro campos no último pedido e em Registros, sem HTML",
   for (const id of ["resultado","historico"]) {
     const valores=textos(get(id));
     for (const t of ["CONTATOR <A>","AR09F3","0 un.","23/10/2026"]) assert.ok(valores.includes(t), t);
+  }
+});
+
+test("repetir reenvia apenas o ID original, exige confirmação e não apaga um ajuste em digitação",async()=>{
+  const ultimo={id:randomUUID(),rotina:"a",comando:"00475 a3",codigo:"00475",status:"FALHA"};
+  const {get,chamadas,submit}=await app(ultimo);
+  await get("loginForm").onsubmit(submit);
+  assert.equal(get("saudeTitulo").textContent,"Bot pronto para operar");
+  get("ajuste").onclick();
+  get("codigo").value="22222";
+  const botao=get("resultado").children[0].children.at(-1);
+  assert.equal(botao.textContent,"Tentar novamente");
+  const cancelar=botao.onclick();
+  get("cancelarConfirmacao").onclick();
+  await cancelar;
+  assert.equal(chamadas.filter(c=>c.acao==="repetir").length,0);
+  const confirmar=botao.onclick();
+  get("aceitarConfirmacao").onclick();
+  await confirmar;
+  assert.deepEqual(chamadas.filter(c=>c.acao==="repetir"),[{acao:"repetir",id:ultimo.id}]);
+  assert.equal(get("codigo").value,"22222");
+});
+test("não oferece repetição em status incerto, em execução, concluído ou já repetido",async()=>{
+  for(const status of ["INCERTO","EXECUTANDO","CONCLUIDA","FALHA"]){
+    const {get,submit}=await app({id:randomUUID(),codigo:"46719",rotina:"a",status,repetido:status==="FALHA"});
+    await get("loginForm").onsubmit(submit);
+    assert.doesNotMatch(texto(get("resultado")),/Tentar novamente/);
   }
 });

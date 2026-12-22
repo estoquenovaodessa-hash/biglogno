@@ -42,6 +42,12 @@ const cmd=z.discriminatedUnion("rotina",[
   z.object({acao:z.literal("enviar"),id:uuid,rotina:z.literal("pedido_matriz"),itens:z.array(itemSchema).min(1).max(30)})
 ]);
 const direitoRotina=(rotina:string)=>rotina==="a"?"autcomAjuste":rotina==="pedido_matriz"?"autcomPedidoMatriz":"autcomSaldo";
+const pulso=z.object({
+  whatsapp:z.enum(["conectado","conectando","qr","desconectado"]),
+  autcom:z.enum(["logado","login","aguardando","sem_resposta","ausente"]),
+  fila:z.enum(["ativa","pausada","conferencia","indisponivel"]),
+  ocupado:z.boolean(), sincronizado:z.boolean(), pendentes:z.number().int().nonnegative()
+}).strict();
 const fim=z.object({acao:z.literal("resultado"),agente:uuid,id:uuid,status:z.enum(["EXECUTANDO","CONCLUIDA","SEM_ALTERACAO","FALHA","INCERTO","CANCELADO","CONFERIDO_MANUALMENTE"]),resultado:z.unknown().optional(),detalhe:z.string().max(600).optional()});
 export async function responderApp(request:Request) {
   try {
@@ -49,9 +55,16 @@ export async function responderApp(request:Request) {
     const texto=await request.text();
     if(texto.length>12000) return resposta({erro:"Pedido grande"},413);
     const body=JSON.parse(texto);
-    if(body?.acao==="buscar" || body?.acao==="resultado" || body?.acao==="validar") {
+    if(body?.acao==="pulso" || body?.acao==="buscar" || body?.acao==="resultado" || body?.acao==="validar") {
       const erro=autenticarBot(request,process.env.AUTCOM_CONTAGENS_TOKEN);
       if(erro) return erro;
+      if(body.acao==="pulso"){
+        const {error}=await db.from("autcom_app_monitor").upsert({
+          agente:uuid.parse(body.agente),estado:pulso.parse(body.estado),atualizado_em:new Date().toISOString()
+        },{onConflict:"agente"});
+        if(error) throw error;
+        return resposta({ok:true});
+      }
       if(body.acao==="buscar"){
         const agente=uuid.parse(body.agente);
         // Bots antigos continuam usando a reserva unitária. O novo confirma
@@ -65,10 +78,12 @@ export async function responderApp(request:Request) {
       }
       if(body.acao==="validar"){
         const agente=uuid.parse(body.agente), id=uuid.parse(body.id);
-        const {data:p,error}=await pedidos().select("employee_id,rotina,status,criado_em").eq("id",id).eq("agente",agente).maybeSingle();
+        const {data:p,error}=await pedidos().select("employee_id,rotina,status,criado_em,repeticao_de").eq("id",id).eq("agente",agente).maybeSingle();
         if(error) throw error;
         if(!p || !["ENVIADO","EXECUTANDO"].includes(p.status) || Date.now()-Date.parse(p.criado_em)>300000)
           return resposta({erro:"Pedido expirado ou indisponível"},403);
+        if(p.repeticao_de && p.repeticao_de!==body.repeticao_de)
+          return resposta({erro:"Atualize o bot para recuperar a rotina."},409);
         const e=await funcionario(p.employee_id);
         const d=e && effectiveEmployeePermissions(e);
         if(!d || !d.autcomApp || !d[direitoRotina(p.rotina)]) return resposta({erro:"Direito revogado"},403);
@@ -107,6 +122,26 @@ export async function responderApp(request:Request) {
     if(!e || !effectiveEmployeePermissions(e).autcomApp) return resposta({erro:"Acesso desabilitado"},403,limparSessaoApp());
     const direitos=effectiveEmployeePermissions(e);
     if(body.acao==="entrar") return resposta({nome:e.name,direitos},200,criarSessaoApp(id,cred.segredo_hash,secret));
+    if(body.acao==="saude"){
+      const {data,error}=await db.from("autcom_app_monitor").select("estado,atualizado_em")
+        .order("atualizado_em",{ascending:false}).limit(1).maybeSingle();
+      if(error) throw error;
+      const idade=data ? Math.max(0,Date.now()-Date.parse(data.atualizado_em)) : Infinity;
+      return resposta({estado:data && idade<45000 ? pulso.parse(data.estado) : null,
+        atualizado_em:data?.atualizado_em??null, validade:Math.max(0,45000-idade)});
+    }
+    if(body.acao==="repetir"){
+      const origem=uuid.parse(body.id);
+      const {data:p,error}=await pedidos().select("rotina,status").eq("id",origem)
+        .eq("employee_id",e.id).maybeSingle();
+      if(error) throw error;
+      if(!p || p.status!=="FALHA" || !direitos[direitoRotina(p.rotina)])
+        return resposta({erro:"Este comando não pode ser repetido."},403);
+      const {data,error:falha}=await db.rpc("autcom_app_repetir",{p_origem:origem,p_funcionario:e.id});
+      if(falha) throw falha;
+      if(!data || data.erro) return resposta({erro:data?.erro??"Pedido indisponível."},409);
+      return resposta(data);
+    }
     if(["enviar","historico","pedido","ultimo"].includes(body.acao)){
       const {error}=await pedidos().update({status:"CANCELADO",detalhe:"Prazo de execução expirado",atualizado_em:new Date().toISOString()})
         .eq("employee_id",e.id).eq("status","NA_FILA").lt("criado_em",new Date(Date.now()-300000).toISOString());
@@ -128,10 +163,17 @@ export async function responderApp(request:Request) {
     }
     if(body.acao==="historico" || body.acao==="pedido" || body.acao==="ultimo"){
       if(body.acao==="historico" && !direitos.autcomHistorico) return resposta({erro:"Sem permissão"},403);
-      let q=pedidos().select("id,rotina,codigo,comando,status,criado_em,resultado,detalhe").eq("employee_id",e.id);
+      let q=pedidos().select("id,rotina,codigo,comando,status,criado_em,resultado,detalhe,repeticao_de").eq("employee_id",e.id);
       if(body.acao==="pedido") q=q.eq("id",uuid.parse(body.id));
       const {data,error}=await q.order("criado_em",{ascending:false}).order("id",{ascending:false}).limit(body.acao==="historico"?50:1);
       if(error) throw error;
+      const falhas=(data??[]).filter(p=>p.status==="FALHA").map(p=>p.id);
+      if(falhas.length){
+        const filhos=await pedidos().select("repeticao_de").eq("employee_id",e.id).in("repeticao_de",falhas);
+        if(filhos.error) throw filhos.error;
+        const repetidas=new Set(filhos.data.map(p=>p.repeticao_de));
+        for(const p of data??[]) if(repetidas.has(p.id)) Object.assign(p,{repetido:true});
+      }
       if (!direitos.autcomSaldo) return resposta({pedidos:data});
       const lista = await completarSaldos(data ?? [], async codigos => {
         const {data: produtos, error: falha} = await db.rpc("autcom_app_produtos", {p_codigos: codigos})
