@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 
 const script=readFileSync(new URL("../public/operacional/app.js",import.meta.url),"utf8");
 
-async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false, statusPedido = "CONCLUIDA") {
+async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false, statusPedido = "CONCLUIDA", vivo=null) {
   const nodes=new Map();
   const node=()=>({hidden:true,value:"",textContent:"",disabled:false,children:[],focus(){},
     classList:{remove(){},toggle(){}},setAttribute(){},append(item){this.children.push(item)},replaceChildren(){this.children=[]}});
@@ -16,14 +16,20 @@ async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false
   let cookie = sessaoGravada;
   let recarregou = false;
   const authHeaders = [];
+  const timers=new Map(), eventos={};
+  let n=0;
   const context={
-    document:{getElementById:get,createElement:node,addEventListener(){},removeEventListener(){}},
+    AbortController, setTimeout(fn,ms){timers.set(++n,{fn,ms});return n;},
+    clearTimeout(id){timers.delete(id);},
+    ...(vivo && {ReadableStream,TextDecoder}),
+    document:{getElementById:get,createElement:node,addEventListener(nome,fn){eventos[nome]=fn;},removeEventListener(){}},
     crypto:{randomUUID}, clearInterval(){},setInterval(){return 1;},
     location:{reload(){recarregou=true}},
     fetch:async (url,opts)=>{
       const body=JSON.parse(opts.body);
       chamadas.push(body);
       authHeaders.push(opts.headers.Authorization);
+      if(body.acao==="saude_ao_vivo")return vivo(opts);
       let resp={};
       if(body.acao==="entrar"){
         if(!cookie && !opts.headers.Authorization) return {ok:false,status:401,json:async()=>({erro:"Acesso inválido"})};
@@ -46,7 +52,7 @@ async function app(ultimo = null, direitoHistorico = true, sessaoGravada = false
   // Deixa o teste de restauração automática terminar antes de interagir.
   await new Promise(resolve=>setImmediate(resolve));
   get("senha").value="senha-teste";
-  return {get,chamadas,submit,authHeaders,session:()=>cookie,recarregou:()=>recarregou};
+  return {get,chamadas,submit,authHeaders,timers,eventos,doc:context.document,session:()=>cookie,recarregou:()=>recarregou};
 }
 
 test("ajuste exibe confirmação no Android e envia só depois da aprovação explícita",async()=>{
@@ -266,4 +272,72 @@ test("não oferece repetição em status incerto, em execução, concluído ou j
     await get("loginForm").onsubmit(submit);
     assert.doesNotMatch(texto(get("resultado")),/Tentar novamente/);
   }
+});
+
+import { acompanharSinal, amostra } from "../src/lib/autcom-sinal.server.ts";
+const ciclo=()=>new Promise(r=>setImmediate(r));
+const linha=(whatsapp="conectado",ms=0)=>({estado:{fila:"ativa",autcom:"logado",whatsapp,
+  sincronizado:true,ocupado:false,pendentes:0},atualizado_em:new Date(Date.now()+ms).toISOString()});
+
+test("sinal chega sem polling, descarta foto antiga e encerra ao ocultar a tela",async()=>{
+  const inicial=linha("conectado",-2000);
+  let evento, encerrar, cancelados=0;
+  function vivo({signal}){
+    return acompanharSinal(signal,async()=>inicial,s=>s,(emitir,pronto,fechar)=>{
+      evento=emitir;encerrar=fechar;pronto();
+      return ()=>cancelados++;
+    });
+  }
+  const {get,doc,eventos,chamadas,timers}=await app(null,true,true,"CONCLUIDA",vivo);
+  assert.equal(get("saudeTitulo").textContent,"Bot pronto para operar");
+  evento(linha("desconectado",-1000));
+  evento(inicial);
+  await ciclo();
+  assert.equal(get("saudeNota").textContent,"WhatsApp: Desconectado");
+  evento(linha());
+  await ciclo();
+  assert.equal(get("saudeTitulo").textContent,"Bot pronto para operar");
+  assert.equal(chamadas.filter(c=>c.acao==="saude").length,0);
+  doc.hidden=true;
+  eventos.visibilitychange();
+  assert.equal(cancelados,1);
+  doc.hidden=false;
+  eventos.visibilitychange();
+  await ciclo();
+  assert.equal(chamadas.filter(c=>c.acao==="saude_ao_vivo").length,2);
+  encerrar();
+  await ciclo();
+  const reserva=[...timers.values()].find(t=>t.ms===0);
+  assert.ok(reserva);
+  await reserva.fn();
+  assert.equal(chamadas.filter(c=>c.acao==="saude").length,1);
+  assert.ok([...timers.values()].some(t=>t.ms===2000));
+});
+
+test("sinal vencido nunca indica pronto, inclusive se a conexão ficar aberta",async()=>{
+  const atrasado=amostra(linha("conectado",-19000),s=>s);
+  assert.equal(atrasado.validade,0);
+  assert.equal(atrasado.estado,null);
+  const {timers,get}=await app(null,true,true);
+  const expirar=[...timers.values()].find(t=>t.ms>17000 && t.ms<=18000);
+  expirar.fn();
+  assert.equal(get("saudeTitulo").textContent,"Bot sem sinal");
+});
+
+test("recebe SSE fragmentado, ignora resposta velha e não tenta outra vez sem autorização",async()=>{
+  let emissor,negado=false;
+  const vivo=()=>negado ? new Response(null,{status:403}) : new Response(new ReadableStream({
+    start(c){emissor=c;}
+  }),{headers:{"content-type":"text/event-stream"}});
+  const {get,timers}=await app(null,true,true,"CONCLUIDA",vivo);
+  const pacote=x=>"data: "+JSON.stringify(amostra(x,s=>s))+"\n\n";
+  const msg=pacote(linha("qr"))+pacote(linha("conectado",-7000));
+  emissor.enqueue(new TextEncoder().encode(msg.slice(0,20)));
+  emissor.enqueue(new TextEncoder().encode(msg.slice(20)));
+  await ciclo();
+  assert.equal(get("saudeNota").textContent,"WhatsApp: Aguardando QR");
+  negado=true;
+  await get("atualizarSaude").onclick();
+  assert.equal(get("saudeTitulo").textContent,"Status indisponível");
+  assert.equal(timers.size,0);
 });

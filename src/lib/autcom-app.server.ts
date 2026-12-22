@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { amostra, acompanharSinal } from "./autcom-sinal.server";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { employeeListSchema, effectiveEmployeePermissions } from "./employees";
 import { criarSessaoApp, limparSessaoApp, lerSessaoApp, sessaoAppValida } from "./autcom-app-session.server";
@@ -122,13 +123,36 @@ export async function responderApp(request:Request) {
     if(!e || !effectiveEmployeePermissions(e).autcomApp) return resposta({erro:"Acesso desabilitado"},403,limparSessaoApp());
     const direitos=effectiveEmployeePermissions(e);
     if(body.acao==="entrar") return resposta({nome:e.name,direitos},200,criarSessaoApp(id,cred.segredo_hash,secret));
-    if(body.acao==="saude"){
-      const {data,error}=await db.from("autcom_app_monitor").select("estado,atualizado_em")
-        .order("atualizado_em",{ascending:false}).limit(1).maybeSingle();
-      if(error) throw error;
-      const idade=data ? Math.max(0,Date.now()-Date.parse(data.atualizado_em)) : Infinity;
-      return resposta({estado:data && idade<45000 ? pulso.parse(data.estado) : null,
-        atualizado_em:data?.atualizado_em??null, validade:Math.max(0,45000-idade)});
+    if(body.acao==="saude" || body.acao==="saude_ao_vivo"){
+      const ler=async()=>{
+        const {data,error}=await db.from("autcom_app_monitor").select("estado,atualizado_em")
+          .order("atualizado_em",{ascending:false}).limit(1).abortSignal(AbortSignal.timeout(4000)).maybeSingle();
+        if(error) throw error;
+        return data;
+      };
+      const validar=(valor:unknown)=>pulso.parse(valor);
+      if(body.acao==="saude") return resposta(amostra(await ler(),validar));
+      return acompanharSinal(request.signal,ler,validar,(emitir,pronto,fechar)=>{
+        // Isolar o WebSocket por requisição do Worker. Jamais compartilhar
+        // um socket entre usuários nem expor credenciais do servidor ao APK.
+        const cliente=createClient(process.env.SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!,{
+          auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
+        });
+        const canal=cliente.channel("monitor-002");
+        const cancelar=()=>{
+          void cliente.removeChannel(canal).catch(()=>{}).finally(()=>cliente.realtime.disconnect());
+        };
+        try{
+          canal.on("postgres_changes",{event:"*",schema:"public",table:"autcom_app_monitor"},evento=>{
+            if(evento.eventType==="DELETE") return fechar();
+            emitir({estado:evento.new.estado,atualizado_em:evento.new.atualizado_em});
+          }).subscribe(status=>{
+            if(status==="SUBSCRIBED") pronto();
+            else if(status==="CHANNEL_ERROR" || status==="TIMED_OUT" || status==="CLOSED") fechar();
+          });
+        }catch{fechar();}
+        return cancelar;
+      });
     }
     if(body.acao==="repetir"){
       const origem=uuid.parse(body.id);
